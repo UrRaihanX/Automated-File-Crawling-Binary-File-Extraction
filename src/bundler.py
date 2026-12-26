@@ -40,7 +40,15 @@ def deduplicate_records(records: List[OvpnRecord]) -> Tuple[List[OvpnRecord], in
 
     deduped = sorted(
         best_by_endpoint.values(),
-        key=lambda r: (r.source, r.country_code or "ZZ", r.remote_host, r.port, r.proto),
+        key=lambda r: (
+            not bool(r.metadata.get("publicvpnlist_verified")),
+            -(r.metadata.get("score") or -1),
+            r.source,
+            r.country_code or "ZZ",
+            r.remote_host,
+            r.port,
+            r.proto,
+        ),
     )
     return deduped, duplicates
 

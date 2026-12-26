@@ -40,6 +40,8 @@ sources:
     api_key_env: PUBLICVPNLIST_API_KEY
     max_pages: 5
     per_page: 100
+    resolve_github_sources: true
+    only_verified_matches: false
     notes: >
       Uses official PublicVPNList API v1 with Bearer token (obtain free 24h or
       permanent key at https://publicvpnlist.com/api/protocols/openvpn/).

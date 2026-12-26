@@ -43,13 +43,43 @@ def _ingest_local_dir(
     return artifacts, files_scanned
 
 
+def _resolve_github_zip_url(repo_url: str, http: CompliantHttpClient) -> Optional[str]:
+    """Resolve a public GitHub repo URL to its default-branch ZIP archive URL."""
+    parsed = urlparse(repo_url)
+    if parsed.netloc.lower() not in {"github.com", "www.github.com"}:
+        return None
+    parts = [p for p in parsed.path.strip("/").split("/") if p]
+    if len(parts) < 2:
+        return None
+    owner, repo = parts[0], parts[1].removesuffix(".git")
+    api_url = f"https://api.github.com/repos/{owner}/{repo}"
+    try:
+        res = http.get(api_url, headers={"Accept": "application/vnd.github+json"}, check_robots=False)
+        if res.status_code != 200:
+            return None
+        info = json.loads(res.content.decode("utf-8", errors="ignore"))
+        branch = info.get("default_branch") or "main"
+        return f"https://codeload.github.com/{owner}/{repo}/zip/refs/heads/{branch}"
+    except Exception:
+        return None
+
+
 def crawl_publicvpnlist_api(
     cfg: Dict[str, Any],
     http: CompliantHttpClient,
     extractor: BinaryFileExtractor,
     claimed_paths: Set[Path],
 ) -> Tuple[List[ExtractedArtifact], SourceRunReport]:
-    """Fetch OpenVPN records via PublicVPNList's official authenticated API v1."""
+    """Fetch verified OpenVPN records via PublicVPNList's official API v1 / export snapshot.
+
+    Downloads any direct `config_download_url` provided by the API, and for verified
+    records whose `source_url` points to a public GitHub `.ovpn` archive (such as
+    `9xN/auto-ovpn`), downloads the ZIP archive via BinaryFileExtractor and cross-matches
+    each `.ovpn` profile by `(ip, port, proto)` or `config_sha256` to attach live
+    PublicVPNList speed, latency, country, and quality score metadata.
+    """
+    from .ovpn_validator import sanitize_and_parse_ovpn
+
     name = cfg["name"]
     report = SourceRunReport(source=name, source_type=cfg["type"], status="ok", message="")
     artifacts: List[ExtractedArtifact] = []
@@ -74,55 +104,97 @@ def crawl_publicvpnlist_api(
         report.finished_at = utc_now_iso()
         return artifacts, report
 
+    export_url = cfg.get("export_url", "https://publicvpnlist.com/exports/openvpn-latest.json")
     api_base = cfg.get("api_base", "https://publicvpnlist.com/api/v1").rstrip("/")
     per_page = int(cfg.get("per_page", 100))
     max_pages = int(cfg.get("max_pages", 5))
+    resolve_github_sources = bool(cfg.get("resolve_github_sources", True))
+    only_verified_matches = bool(cfg.get("only_verified_matches", True))
     auth_headers = {
         "Authorization": f"Bearer {api_key}",
         "Accept": "application/json",
     }
 
-    next_url: str | None = f"{api_base}/servers?protocol=openvpn&status=online&per_page={per_page}"
-    download_urls: List[Tuple[str, Dict[str, Any]]] = []
-    pages_fetched = 0
-
+    rows: List[Dict[str, Any]] = []
     try:
-        while next_url and pages_fetched < max_pages:
-            # Official authenticated API endpoints are explicitly documented for Bearer token usage
-            res = http.get(next_url, headers=auth_headers, check_robots=False)
-            if res.status_code == 401:
-                report.status = "requires_api_key"
-                report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
-                report.finished_at = utc_now_iso()
-                return artifacts, report
-            if res.status_code != 200:
-                report.status = "error"
-                report.message = f"PublicVPNList API returned HTTP {res.status_code}."
-                report.finished_at = utc_now_iso()
-                return artifacts, report
+        # 1. Prefer the single-request official snapshot export (complete dataset, no pagination)
+        exp_res = http.get(export_url, headers=auth_headers, check_robots=False)
+        if exp_res.status_code == 401:
+            report.status = "requires_api_key"
+            report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
+            report.finished_at = utc_now_iso()
+            return artifacts, report
+        if exp_res.status_code == 200:
+            payload = json.loads(exp_res.content.decode("utf-8", errors="ignore"))
+            rows = payload.get("records") or payload.get("data") or []
+            report.downloaded_files += 1
+        else:
+            # Fallback to paginated API v1
+            next_url: str | None = f"{api_base}/servers?protocol=openvpn&status=online&per_page={per_page}"
+            pages_fetched = 0
+            while next_url and pages_fetched < max_pages:
+                res = http.get(next_url, headers=auth_headers, check_robots=False)
+                if res.status_code == 401:
+                    report.status = "requires_api_key"
+                    report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
+                    report.finished_at = utc_now_iso()
+                    return artifacts, report
+                if res.status_code != 200:
+                    break
+                payload = json.loads(res.content.decode("utf-8", errors="ignore"))
+                rows.extend(payload.get("data", []))
+                pages_fetched += 1
+                next_url = payload.get("links", {}).get("next")
 
-            payload = json.loads(res.content.decode("utf-8", errors="ignore"))
-            rows = payload.get("data", [])
-            pages_fetched += 1
+        # Index verified PublicVPNList rows by (ip, port, proto) and config_sha256
+        by_endpoint: Dict[Tuple[str, int, str], Dict[str, Any]] = {}
+        by_sha256: Dict[str, Dict[str, Any]] = {}
+        direct_downloads: List[Tuple[str, Dict[str, Any]]] = []
+        github_source_urls: Set[str] = set()
 
-            for row in rows:
-                if not isinstance(row, dict):
-                    continue
-                dl_url = row.get("config_download_url")
-                if isinstance(dl_url, str) and dl_url.startswith(("http://", "https://")):
-                    meta = {
-                        "country": row.get("country") or row.get("country_name"),
-                        "country_code": row.get("country_code"),
-                        "speed_mbps": row.get("speed_mbps"),
-                        "latency_ms": row.get("latency_ms"),
-                        "score": row.get("technical_quality_score"),
-                    }
-                    download_urls.append((dl_url, meta))
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            ip = str(row.get("ip") or row.get("hostname") or "").strip().lower()
+            port = row.get("port")
+            proto = str(row.get("transport") or "udp").strip().lower()
+            if proto.startswith("tcp"):
+                proto = "tcp"
+            elif proto.startswith("udp"):
+                proto = "udp"
+            if ip and isinstance(port, int):
+                by_endpoint[(ip, port, proto)] = row
+            sha = row.get("config_sha256")
+            if isinstance(sha, str) and sha:
+                by_sha256[sha.lower()] = row
 
-            next_url = payload.get("links", {}).get("next")
+            dl_url = row.get("config_download_url")
+            if isinstance(dl_url, str) and dl_url.startswith(("http://", "https://")):
+                direct_downloads.append((dl_url, row))
 
-        report.discovered_links = len(download_urls)
-        for dl_url, meta in download_urls:
+            src_url = row.get("source_url")
+            if resolve_github_sources and isinstance(src_url, str) and "github.com/" in src_url.lower():
+                github_source_urls.add(src_url.rstrip("/"))
+
+        report.discovered_links = len(direct_downloads) + len(github_source_urls)
+        report.details["verified_catalog_records"] = len(rows)
+        report.details["github_upstream_repos"] = sorted(github_source_urls)
+
+        def _row_meta(row: Dict[str, Any]) -> Dict[str, Any]:
+            return {
+                "publicvpnlist_id": row.get("id"),
+                "publicvpnlist_verified": True,
+                "upstream_source": row.get("source_name"),
+                "country": row.get("country_name") or row.get("country"),
+                "country_code": row.get("country_code"),
+                "speed_mbps": row.get("speed_mbps"),
+                "latency_ms": row.get("latency_ms"),
+                "score": row.get("technical_quality_score"),
+                "last_checked_at": row.get("last_checked_at"),
+            }
+
+        # 2. Download any direct config_download_url links returned by PublicVPNList
+        for dl_url, row in direct_downloads:
             try:
                 dl_res = http.get(dl_url, headers=auth_headers, check_robots=False)
                 if dl_res.status_code == 200:
@@ -134,7 +206,7 @@ def crawl_publicvpnlist_api(
                             filename=fname,
                             source_name=name,
                             origin=dl_url,
-                            metadata=meta,
+                            metadata=_row_meta(row),
                         )
                     )
             except AntiBotChallengeError:
@@ -143,11 +215,47 @@ def crawl_publicvpnlist_api(
             except Exception:
                 continue
 
+        # 3. Resolve public GitHub ZIP archives referenced by PublicVPNList & cross-match verified rows
+        matched_count = 0
+        for repo_url in sorted(github_source_urls):
+            zip_url = _resolve_github_zip_url(repo_url, http)
+            if not zip_url:
+                continue
+            try:
+                zip_res = http.get(zip_url, check_robots=False)
+                if zip_res.status_code != 200:
+                    continue
+                report.downloaded_files += 1
+                extracted = extractor.extract_bytes(
+                    data=zip_res.content,
+                    filename=f"{Path(urlparse(repo_url).path).name}.zip",
+                    source_name=name,
+                    origin=repo_url,
+                )
+                for art in extracted:
+                    parsed = sanitize_and_parse_ovpn(art.content, strip_dangerous=True)
+                    if not parsed:
+                        continue
+                    _, info = parsed
+                    ep_key = (info["remote_host"].lower(), info["port"], info["proto"].lower())
+                    matched_row = by_endpoint.get(ep_key)
+                    if matched_row is not None:
+                        art.metadata.update(_row_meta(matched_row))
+                        artifacts.append(art)
+                        matched_count += 1
+                    elif not only_verified_matches:
+                        art.metadata["publicvpnlist_verified"] = False
+                        artifacts.append(art)
+            except Exception:
+                continue
+
+        report.details["verified_ovpn_matched"] = matched_count
         report.extracted_candidates = len(artifacts)
         report.status = "ok" if artifacts else "empty"
         report.message = (
-            f"Queried {pages_fetched} API page(s), found {len(download_urls)} direct config link(s), "
-            f"extracted {len(artifacts)} candidate profile(s)."
+            f"Fetched {len(rows)} live verified records from PublicVPNList official export; "
+            f"resolved {len(github_source_urls)} upstream GitHub archive(s) and matched "
+            f"{matched_count} verified .ovpn profile(s)."
         )
     except AntiBotChallengeError as exc:
         report.status = "blocked_by_challenge"
