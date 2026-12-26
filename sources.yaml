@@ -1,0 +1,84 @@
+# Source configuration for Automated File Crawling & Binary File Extraction
+# Each source respects robots.txt, rate limits, and anti-bot/CAPTCHA gates (never bypassed).
+
+output:
+  single_file: output/collected_ovpn.json
+  text_bundle: output/collected_ovpn.bundle.txt
+  report_file: output/crawl_report.json
+  write_text_bundle: false
+
+crawler:
+  user_agent: "OneVPN-OVPN-Crawler/1.0 (+https://github.com/UrRaihanX/Automated-File-Crawling-Binary-File-Extraction)"
+  timeout_seconds: 20
+  max_retries: 2
+  rate_limit_delay_seconds: 1.0
+  respect_robots_txt: true
+  max_download_bytes: 26214400  # 25 MB per file
+
+extraction:
+  max_archive_depth: 4
+  max_extracted_files: 5000
+  max_total_uncompressed_bytes: 104857600  # 100 MB
+  strip_dangerous_directives: true
+
+ai:
+  # Supported free providers (auto-selected in order if credentials/host exist):
+  # - github_models (free with GITHUB_TOKEN)
+  # - gemini        (free tier with GEMINI_API_KEY)
+  # - groq          (free tier with GROQ_API_KEY)
+  # - ollama        (100% free local LLM via OLLAMA_BASE_URL)
+  # - none          (deterministic parser only)
+  provider: auto
+  max_chars_per_prompt: 12000
+
+sources:
+  - name: publicvpnlist
+    type: publicvpnlist_api
+    enabled: true
+    api_base: "https://publicvpnlist.com/api/v1"
+    export_url: "https://publicvpnlist.com/exports/openvpn-latest.json"
+    api_key_env: PUBLICVPNLIST_API_KEY
+    max_pages: 5
+    per_page: 100
+    notes: >
+      Uses official PublicVPNList API v1 with Bearer token (obtain free 24h or
+      permanent key at https://publicvpnlist.com/api/protocols/openvpn/).
+
+  - name: ipspeed
+    type: web_ovpn
+    enabled: true
+    urls:
+      - "https://ipspeed.info/freevpn_openvpn.php"
+    local_inbox_dir: "inbox/ipspeed"
+    notes: >
+      Fetches publicly accessible .ovpn links if not gated by Cloudflare challenge.
+      If Cloudflare anti-bot challenge (HTTP 403 / cf-mitigated: challenge) is detected,
+      logs the block cleanly and processes any user-saved snapshots in inbox/ipspeed/.
+
+  - name: huntvpn
+    type: local_snapshot_only
+    enabled: true
+    site_url: "https://huntvpn.dev/"
+    local_inbox_dir: "inbox/huntvpn"
+    policy_notice: >
+      HuntVPN explicitly prohibits automated scraping on its homepage and disallows
+      /api/ in robots.txt. Automated crawling is intentionally disabled; place any
+      personally downloaded .ovpn files or archives in inbox/huntvpn/ to include them.
+
+  - name: local_inbox
+    type: local_inbox
+    enabled: true
+    path: "inbox"
+    notes: >
+      Recursively scans inbox/ for .ovpn, .zip, .tar.gz, .tgz, .gz, .bz2, .xz,
+      .html, .json, .csv, .txt, and .har files using magic-byte binary extraction.
+
+  - name: vpngate_public
+    type: vpngate_csv
+    enabled: true
+    url: "https://www.vpngate.net/api/iphone/"
+    max_configs: 100
+    notes: >
+      Public academic VPN Gate CSV feed containing Base64-encoded .ovpn profiles
+      (no CAPTCHA or login required). Useful as a live open baseline alongside
+      the three primary targets.

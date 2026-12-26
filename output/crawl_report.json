@@ -1,0 +1,103 @@
+{
+  "generated_at": "2026-12-26T04:27:59Z",
+  "schema_version": "1.0",
+  "ai_provider": "none",
+  "total_profiles": 94,
+  "duplicates_removed": 0,
+  "counts_by_source": {
+    "vpngate_public": 94
+  },
+  "counts_by_proto": {
+    "tcp": 83,
+    "udp": 11
+  },
+  "counts_by_country": {
+    "BY": 1,
+    "CR": 1,
+    "GB": 1,
+    "HR": 1,
+    "JP": 44,
+    "KR": 34,
+    "MM": 1,
+    "RO": 1,
+    "RU": 1,
+    "TH": 6,
+    "US": 2,
+    "VN": 1
+  },
+  "sources": [
+    {
+      "source": "publicvpnlist",
+      "source_type": "publicvpnlist_api",
+      "status": "requires_api_key",
+      "message": "Set PUBLICVPNLIST_API_KEY with a free 24-hour or permanent API key from https://publicvpnlist.com/api/protocols/openvpn/ to query the official API v1.",
+      "discovered_links": 0,
+      "downloaded_files": 0,
+      "extracted_candidates": 0,
+      "valid_profiles": 0,
+      "ai_calls": 0,
+      "started_at": "2026-12-26T04:27:45Z",
+      "finished_at": "2026-12-26T04:27:45Z",
+      "details": {}
+    },
+    {
+      "source": "ipspeed",
+      "source_type": "web_ovpn",
+      "status": "blocked_by_challenge",
+      "message": "Remote fetch blocked (Anti-bot challenge detected at https://ipspeed.info/freevpn_openvpn.php (403): Cloudflare cf-mitigated challenge). To include profiles without bypassing anti-bot protections, save browser-downloaded .ovpn/.zip/.html/.har files into inbox/ipspeed/.",
+      "discovered_links": 0,
+      "downloaded_files": 0,
+      "extracted_candidates": 0,
+      "valid_profiles": 0,
+      "ai_calls": 0,
+      "started_at": "2026-12-26T04:27:45Z",
+      "finished_at": "2026-12-26T04:27:45Z",
+      "details": {}
+    },
+    {
+      "source": "huntvpn",
+      "source_type": "local_snapshot_only",
+      "status": "disallowed_by_policy",
+      "message": "HuntVPN explicitly prohibits automated scraping on its homepage and disallows /api/ in robots.txt. Automated crawling is intentionally disabled; place any personally downloaded .ovpn files or archives in inbox/huntvpn/ to include them.",
+      "discovered_links": 0,
+      "downloaded_files": 0,
+      "extracted_candidates": 0,
+      "valid_profiles": 0,
+      "ai_calls": 0,
+      "started_at": "2026-12-26T04:27:45Z",
+      "finished_at": "2026-12-26T04:27:45Z",
+      "details": {
+        "site_url": "https://huntvpn.dev/",
+        "local_inbox_dir": "inbox/huntvpn"
+      }
+    },
+    {
+      "source": "local_inbox",
+      "source_type": "local_inbox",
+      "status": "empty",
+      "message": "Scanned 0 unclaimed file(s) in inbox/, extracted 0 candidate(s).",
+      "discovered_links": 0,
+      "downloaded_files": 0,
+      "extracted_candidates": 0,
+      "valid_profiles": 0,
+      "ai_calls": 0,
+      "started_at": "2026-12-26T04:27:45Z",
+      "finished_at": "2026-12-26T04:27:45Z",
+      "details": {}
+    },
+    {
+      "source": "vpngate_public",
+      "source_type": "vpngate_csv",
+      "status": "ok",
+      "message": "Extracted 94 Base64 .ovpn profile(s) from VPNGate public CSV.",
+      "discovered_links": 0,
+      "downloaded_files": 1,
+      "extracted_candidates": 94,
+      "valid_profiles": 94,
+      "ai_calls": 0,
+      "started_at": "2026-12-26T04:27:45Z",
+      "finished_at": "2026-12-26T04:27:59Z",
+      "details": {}
+    }
+  ]
+}

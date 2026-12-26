@@ -1,0 +1,71 @@
+name: Automated OVPN Crawl & Binary Extraction
+
+on:
+  schedule:
+    # Run every 6 hours
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      ai_provider:
+        description: "Free AI provider (auto, github_models, gemini, groq, none)"
+        required: false
+        default: "auto"
+      bundle_text:
+        description: "Also write delimited plain-text bundle"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  models: read
+
+jobs:
+  crawl-and-extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: pytest -q
+
+      - name: Run Automated File Crawling & Binary Extraction
+        env:
+          # Free AI providers (GitHub Models uses GITHUB_TOKEN automatically for free)
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          # Official PublicVPNList API v1 Bearer key (24h or permanent key)
+          PUBLICVPNLIST_API_KEY: ${{ secrets.PUBLICVPNLIST_API_KEY }}
+        run: |
+          ARGS="--ai-provider ${{ inputs.ai_provider || 'auto' }}"
+          if [ "${{ inputs.bundle_text }}" = "true" ]; then
+            ARGS="$ARGS --bundle-text"
+          fi
+          python main.py $ARGS
+
+      - name: Commit updated single-file OVPN bundle
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add output/collected_ovpn.json output/crawl_report.json
+          if [ -f output/collected_ovpn.bundle.txt ]; then
+            git add output/collected_ovpn.bundle.txt
+          fi
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update collected_ovpn.json [skip ci]"
+            git push
+          fi
