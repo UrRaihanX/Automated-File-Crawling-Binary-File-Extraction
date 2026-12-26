@@ -72,13 +72,3 @@ sources:
     notes: >
       Recursively scans inbox/ for .ovpn, .zip, .tar.gz, .tgz, .gz, .bz2, .xz,
       .html, .json, .csv, .txt, and .har files using magic-byte binary extraction.
-
-  - name: vpngate_public
-    type: vpngate_csv
-    enabled: true
-    url: "https://www.vpngate.net/api/iphone/"
-    max_configs: 100
-    notes: >
-      Public academic VPN Gate CSV feed containing Base64-encoded .ovpn profiles
-      (no CAPTCHA or login required). Useful as a live open baseline alongside
-      the three primary targets.
