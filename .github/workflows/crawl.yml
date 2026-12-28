@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - fix/publicvpnlist-server-page-download
+      - fix/publicvpnlist-authenticated-server-page
     paths:
       - "src/**"
       - "tests/**"
