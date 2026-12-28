@@ -63,7 +63,7 @@ jobs:
           if page_url:
               parsed = urlparse(page_url)
               print("SERVER_PAGE_URL:", parsed.scheme, parsed.hostname, parsed.path, "(query hidden)")
-              page = requests.get(page_url, headers={"Accept":"text/html,application/xhtml+xml"}, timeout=25)
+              page = requests.get(page_url, headers=headers, timeout=25)
               print("SERVER_PAGE_STATUS:", page.status_code)
               print("SERVER_PAGE_CONTENT_TYPE:", page.headers.get("content-type"))
               print("SERVER_PAGE_BYTES:", len(page.content))
@@ -74,6 +74,19 @@ jobs:
               print("SERVER_PAGE_FORMS:", len(soup.find_all("form")))
               print("SERVER_PAGE_SCRIPTS:", [x.get("src") for x in soup.find_all("script", src=True)[:10]])
               print("SERVER_PAGE_TEXT:", soup.get_text(" ", strip=True)[:1200])
+              try:
+                  detail = page.json()
+                  data = detail.get("data", detail)
+                  print("SERVER_PAGE_JSON_KEYS:", sorted(data.keys()) if isinstance(data, dict) else type(data).__name__)
+                  if isinstance(data, dict):
+                      for field in ("config_download_url", "temporary_ovpn_url", "download_page_url", "connection_info_url"):
+                          value = data.get(field)
+                          print("DETAIL_" + field.upper() + "_PRESENT:", bool(value))
+                          if value:
+                              u = urlparse(value)
+                              print("DETAIL_" + field.upper() + "_TARGET:", u.scheme, u.hostname, u.path, "(query hidden)")
+              except ValueError:
+                  print("SERVER_PAGE_RESPONSE_FORMAT: HTML")
           else:
               print("SERVER_PAGE_TEST: API returned no server_page_url")
           PY
