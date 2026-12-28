@@ -24,7 +24,59 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Run unit tests
-        run: pytest -q
+        run: PYTHONPATH=. pytest -q
+      - name: Inspect and test PublicVPNList URLs
+        env:
+          PUBLICVPNLIST_API_KEY: ${{ secrets.PUBLICVPNLIST_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, requests
+          from bs4 import BeautifulSoup
+          from urllib.parse import urlparse
+          key = os.environ.get("PUBLICVPNLIST_API_KEY", "").strip()
+          if not key:
+              raise SystemExit("PUBLICVPNLIST_API_KEY secret is missing")
+          headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+          api = "https://publicvpnlist.com/api/v1/servers?protocol=openvpn&status=online&page=1&per_page=100&sort=last_checked&order=desc"
+          response = requests.get(api, headers=headers, timeout=25)
+          print("API_STATUS:", response.status_code)
+          response.raise_for_status()
+          rows = response.json().get("data", [])
+          print("RECORDS:", len(rows))
+          print("RECORD_FIELDS:", sorted(rows[0].keys()) if rows else [])
+          for field in ("config_download_url", "temporary_ovpn_url", "server_page_url", "download_page_url"):
+              print(field.upper() + "_COUNT:", sum(bool(row.get(field)) for row in rows))
+          config_url = next((row.get("config_download_url") for row in rows if row.get("config_download_url")), None)
+          if config_url:
+              parsed = urlparse(config_url)
+              print("CONFIG_URL:", parsed.scheme, parsed.hostname, parsed.path, "(query hidden)")
+              download = requests.get(config_url, headers={"Accept":"application/octet-stream, text/plain, */*"}, timeout=30, allow_redirects=True)
+              final = urlparse(download.url)
+              print("CONFIG_STATUS:", download.status_code)
+              print("CONFIG_FINAL_URL:", final.hostname, final.path, "(query hidden)")
+              print("CONFIG_CONTENT_TYPE:", download.headers.get("content-type"))
+              print("CONFIG_BYTES:", len(download.content))
+              print("CONFIG_FIRST_BYTES:", repr(download.content[:100]))
+          else:
+              print("CONFIG_DOWNLOAD_TEST: NOT POSSIBLE, API returned no config_download_url")
+          page_url = next((row.get("server_page_url") for row in rows if row.get("server_page_url")), None)
+          if page_url:
+              parsed = urlparse(page_url)
+              print("SERVER_PAGE_URL:", parsed.scheme, parsed.hostname, parsed.path, "(query hidden)")
+              page = requests.get(page_url, headers={"Accept":"text/html,application/xhtml+xml"}, timeout=25)
+              print("SERVER_PAGE_STATUS:", page.status_code)
+              print("SERVER_PAGE_CONTENT_TYPE:", page.headers.get("content-type"))
+              print("SERVER_PAGE_BYTES:", len(page.content))
+              soup = BeautifulSoup(page.text, "html.parser")
+              print("SERVER_PAGE_TITLE:", soup.title.get_text(" ", strip=True) if soup.title else None)
+              print("SERVER_PAGE_H1:", [x.get_text(" ", strip=True) for x in soup.find_all("h1")[:5]])
+              print("SERVER_PAGE_ANCHORS:", len(soup.find_all("a", href=True)))
+              print("SERVER_PAGE_FORMS:", len(soup.find_all("form")))
+              print("SERVER_PAGE_SCRIPTS:", [x.get("src") for x in soup.find_all("script", src=True)[:10]])
+              print("SERVER_PAGE_TEXT:", soup.get_text(" ", strip=True)[:1200])
+          else:
+              print("SERVER_PAGE_TEST: API returned no server_page_url")
+          PY
       - name: Run PublicVPNList live crawler
         env:
           PUBLICVPNLIST_API_KEY: ${{ secrets.PUBLICVPNLIST_API_KEY }}
