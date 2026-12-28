@@ -98,8 +98,8 @@ def write_single_file_bundle(
                     prefix=f".{filename}.", suffix=".tmp", dir=str(target_dir)
                 )
                 try:
-                    with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as fh:
-                        fh.write(rec.ovpn_config.rstrip() + "\\n")
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                        fh.write(rec.ovpn_config.rstrip() + "\n")
                     os.chmod(temp_name, 0o600)
                     os.replace(temp_name, destination)
                 except Exception:
