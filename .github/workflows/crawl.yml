@@ -1,6 +1,14 @@
 name: Automated OVPN Crawl & Binary Extraction
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "sources.yaml"
+      - ".github/workflows/crawl.yml"
   schedule:
     # Run every 6 hours
     - cron: "0 */6 * * *"
@@ -52,6 +60,9 @@ jobs:
           ARGS="--ai-provider ${{ inputs.ai_provider || 'auto' }}"
           if [ "${{ inputs.bundle_text }}" = "true" ]; then
             ARGS="$ARGS --bundle-text"
+          fi
+          if [ "${{ github.event_name }}" = "push" ]; then
+            ARGS="$ARGS --sources publicvpnlist"
           fi
           python main.py $ARGS
 
