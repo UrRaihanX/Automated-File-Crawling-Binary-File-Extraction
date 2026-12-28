@@ -30,7 +30,7 @@ This crawler strictly respects `robots.txt`, rate limits, and site access contro
 | Source | Access Method | Notes |
 |---|---|---|
 | **PublicVPNList** (`publicvpnlist.com`) | Official REST API v1 (`PUBLICVPNLIST_API_KEY`) + `inbox/publicvpnlist/` | PublicVPNList provides an official API (`/api/v1/servers?protocol=openvpn`). Obtain a free 24-hour or permanent API key at [publicvpnlist.com/api/protocols/openvpn/](https://publicvpnlist.com/api/protocols/openvpn/) and set `PUBLICVPNLIST_API_KEY`. |
-| **IPSpeed** (`ipspeed.info`) | Compliant HTTP + `inbox/ipspeed/` | Currently protected by a Cloudflare anti-bot challenge (`HTTP 403 / cf-mitigated: challenge`). The crawler cleanly detects and logs the challenge without bypassing it. You can drop browser-saved `.ovpn`, `.zip`, `.html`, or `.har` files into `inbox/ipspeed/` for automatic extraction. |
+| **IPSpeed** (`ipspeed.info`) | Dedicated IPSpeed adapter + `inbox/ipspeed/` | Parses same-site `/ovpn/*.ovpn` links from `https://ipspeed.info/free-openvpn.php` and downloads at most one config every 11 seconds (default maximum 20 per run). Honors robots.txt and stops on Cloudflare/CAPTCHA/access challenges without bypassing them. Browser-saved `.ovpn`, `.zip`, `.html`, or `.har` files in `inbox/ipspeed/` are still ingested. |
 | **HuntVPN** (`huntvpn.dev`) | Local snapshot ingestion (`inbox/huntvpn/`) | HuntVPN explicitly states on its homepage that automated scraping is prohibited and disallows `/api/` in `robots.txt`. Automated crawling is intentionally disabled; place any personally downloaded configs/archives in `inbox/huntvpn/` to bundle them. |
 | **VPNGate Public** (`vpngate.net`) | Official public CSV API (Base64 `.ovpn`) | Open academic feed with Base64-encoded `.ovpn` configs — works out-of-the-box with no CAPTCHA or API key. |
 | **Local Inbox** (`inbox/`) | Recursive binary/archive extraction | Drop any `.ovpn`, `.zip`, `.tar.gz`, `.gz`, `.bz2`, `.xz`, `.har`, `.html`, `.json`, or `.csv` files here. |
@@ -48,6 +48,17 @@ export PUBLICVPNLIST_API_KEY="your_key_here"
 export GEMINI_API_KEY="your_free_gemini_key"   # or GROQ_API_KEY / GITHUB_TOKEN / OLLAMA_BASE_URL
 python main.py --bundle-text
 ```
+
+### IPSpeed adapter
+
+The dedicated `src/ipspeed_adapter.py` parses the public listing with BeautifulSoup,
+accepts only HTTPS `.ovpn` links hosted on `ipspeed.info` under `/ovpn/`, and
+downloads them through the shared compliant HTTP client. The default interval is
+11 seconds between download attempts and the default cap is 20 files per run.
+Override `download_interval_seconds` (minimum 10 seconds) and `max_downloads`
+in the `ipspeed` source entry in `sources.yaml`. If a challenge or robots.txt
+restriction is returned, remote collection stops; it does not launch a browser
+or attempt to solve/bypass the challenge. Local snapshots remain available.
 
 Output is written to:
 - `output/collected_ovpn.json` — single unified file with all deduplicated `.ovpn` profiles + metadata
