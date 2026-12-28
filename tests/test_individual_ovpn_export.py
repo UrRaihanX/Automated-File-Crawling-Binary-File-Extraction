@@ -11,7 +11,7 @@ def _record(config: str) -> OvpnRecord:
     return OvpnRecord(
         id=f"ipspeed_203.0.113.10_1194_udp_{digest[:8]}",
         source="ipspeed",
-        origin="https://ipspeed.info/freevpn_openvpn.php",
+        origin="https://ipspeed.info/free-openvpn.php",
         filename="sample.ovpn",
         extraction_method="direct",
         remote_host="203.0.113.10",
