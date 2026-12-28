@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - fix/publicvpnlist-server-page-download
+      - fix/publicvpnlist-authenticated-server-page
+      - fix/publicvpnlist-download-contract
     paths:
       - "src/**"
       - "tests/**"
