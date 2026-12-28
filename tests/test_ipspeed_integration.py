@@ -37,3 +37,16 @@ def test_deduplicates_links():
 def test_browser_challenge_classification():
     assert classify_page("Just a moment...", "Checking your browser") == "challenge_required"
     assert classify_page("IPSpeed", "Public server list") == "page"
+
+def test_extracts_ipspeed_server_page_link_when_filename_is_link_text():
+    html = """
+    <table>
+      <tr><th>Location</th><th>File</th><th>Uptime</th></tr>
+      <tr><td>Japan</td><td><a href="/server.php?id=123">219.100.37.176.ovpn</a></td><td>64 days</td></tr>
+    </table>
+    """
+    assert extract_ipspeed_entries(html, "https://ipspeed.info/free-openvpn.php") == [{
+        "country": "Japan",
+        "ip": "219.100.37.176",
+        "url": "https://ipspeed.info/server.php?id=123",
+    }]
