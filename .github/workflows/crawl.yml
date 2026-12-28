@@ -69,6 +69,7 @@ jobs:
           python main.py $ARGS
 
       - name: Commit updated single-file OVPN bundle
+        if: github.ref != 'refs/heads/feature/ipspeed-adapter'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
