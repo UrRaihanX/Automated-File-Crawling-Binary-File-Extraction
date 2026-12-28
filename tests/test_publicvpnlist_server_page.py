@@ -41,7 +41,8 @@ def response(url, status, body, content_type="text/plain"):
     )
 
 
-def test_server_page_fallback_downloads_valid_ovpn():
+def test_server_page_fallback_downloads_valid_ovpn(monkeypatch):
+    monkeypatch.setenv("PUBLICVPNLIST_API_KEY", "test-api-key")
     api_url = (
         "https://publicvpnlist.com/api/v1/servers?protocol=openvpn&status=online"
         "&page=1&per_page=100&sort=last_checked&order=desc"
