@@ -1,0 +1,42 @@
+name: PublicVPNList Direct Download Live Test
+
+on:
+  push:
+    branches:
+      - test/publicvpnlist-live-download
+
+permissions:
+  contents: read
+
+jobs:
+  live-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run unit tests
+        run: pytest -q
+      - name: Run PublicVPNList live crawler
+        env:
+          PUBLICVPNLIST_API_KEY: ${{ secrets.PUBLICVPNLIST_API_KEY }}
+        run: |
+          test -n "$PUBLICVPNLIST_API_KEY" || (echo "PUBLICVPNLIST_API_KEY secret is missing" && exit 1)
+          python main.py --ai-provider none --sources publicvpnlist
+      - name: Upload live test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: publicvpnlist-live-test-output
+          path: |
+            output/crawl_report.json
+            output/collected_ovpn.json
+          if-no-files-found: warn
