@@ -201,12 +201,14 @@ def crawl_ipspeed(
                         report.details["invalid_downloads"] += 1
 
                 except (AntiBotChallengeError, RobotsDisallowedError) as exc:
-                    report.details["remote_stop_reason"] = str(exc)
+                    report.details["remote_stop_reason"] = {
+                        "status_code": getattr(exc, "status_code", None),
+                        "reason": getattr(exc, "reason", type(exc).__name__),
+                    }
                     break
                 except Exception as exc:
                     report.details.setdefault("download_errors", []).append({
                         "error": type(exc).__name__,
-                        "message": str(exc)[:240],
                     })
 
             if report.details.get("remote_stop_reason") or report.details.get("access_blocked"):
@@ -222,7 +224,11 @@ def crawl_ipspeed(
 
     except AntiBotChallengeError as exc:
         report.status = "partial" if artifacts else "blocked_by_challenge"
-        report.message = f"{exc}. Local snapshots were still processed; no challenge bypass attempted."
+        report.message = (
+            f"Remote access stopped ({getattr(exc, 'status_code', 'challenge')}: "
+            f"{getattr(exc, 'reason', type(exc).__name__)}). "
+            "Local snapshots were still processed; no challenge bypass attempted."
+        )
     except RobotsDisallowedError as exc:
         report.status = "partial" if artifacts else "disallowed_by_policy"
         report.message = str(exc)
