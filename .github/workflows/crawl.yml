@@ -1,6 +1,12 @@
 name: Automated OVPN Crawl & Binary Extraction
 
 on:
+  push:
+    branches:
+      - test/publicvpnlist-live-download
+    paths:
+      - ".github/workflows/crawl.yml"
+      - "tests/**"
   schedule:
     # Run every 6 hours
     - cron: "0 */6 * * *"
@@ -39,6 +45,61 @@ jobs:
 
       - name: Run unit tests
         run: pytest -q
+
+      - name: Live-test PublicVPNList config and server page URLs
+        env:
+          PUBLICVPNLIST_API_KEY: ${{ secrets.PUBLICVPNLIST_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, requests
+          from bs4 import BeautifulSoup
+          key = os.environ.get("PUBLICVPNLIST_API_KEY", "").strip()
+          if not key:
+              raise SystemExit("PUBLICVPNLIST_API_KEY missing")
+          headers = {"Authorization": f"Bearer {key}", "Accept": "application/json"}
+          api = "https://publicvpnlist.com/api/v1/servers?protocol=openvpn&status=online&page=1&per_page=100&sort=last_checked&order=desc"
+          r = requests.get(api, headers=headers, timeout=25)
+          print("API_STATUS:", r.status_code)
+          r.raise_for_status()
+          payload = r.json()
+          rows = payload.get("data", [])
+          print("RECORDS:", len(rows))
+          print("RECORD_FIELDS:", sorted(rows[0].keys()) if rows else [])
+          for field in ("config_download_url", "temporary_ovpn_url", "server_page_url"):
+              count = sum(bool(x.get(field)) for x in rows)
+              print(f"{field.upper()}_COUNT:", count)
+          direct = next((x.get("config_download_url") for x in rows if x.get("config_download_url")), None)
+          if direct:
+              from urllib.parse import urlparse
+              p = urlparse(direct)
+              print("CONFIG_URL_TARGET:", p.scheme, p.hostname, p.path, "(query redacted)")
+              d = requests.get(direct, headers={"Accept":"application/octet-stream, text/plain, */*"}, timeout=30, allow_redirects=True)
+              print("CONFIG_DOWNLOAD_STATUS:", d.status_code)
+              print("CONFIG_FINAL_TARGET:", urlparse(d.url).hostname, urlparse(d.url).path, "(query redacted)")
+              print("CONFIG_CONTENT_TYPE:", d.headers.get("content-type"))
+              print("CONFIG_BYTES:", len(d.content))
+              print("CONFIG_SIGNATURE:", repr(d.content[:80]))
+          else:
+              print("CONFIG_DOWNLOAD_TEST: SKIPPED, API returned no config_download_url")
+          page = next((x.get("server_page_url") for x in rows if x.get("server_page_url")), None)
+          if page:
+              from urllib.parse import urlparse
+              p = urlparse(page)
+              print("SERVER_PAGE_TARGET:", p.scheme, p.hostname, p.path, "(query redacted)")
+              s = requests.get(page, headers={"Accept":"text/html,application/xhtml+xml"}, timeout=25)
+              print("SERVER_PAGE_STATUS:", s.status_code)
+              print("SERVER_PAGE_CONTENT_TYPE:", s.headers.get("content-type"))
+              print("SERVER_PAGE_BYTES:", len(s.content))
+              soup = BeautifulSoup(s.text, "html.parser")
+              print("SERVER_PAGE_TITLE:", soup.title.get_text(" ", strip=True) if soup.title else None)
+              print("SERVER_PAGE_H1:", [h.get_text(" ", strip=True) for h in soup.find_all("h1")[:5]])
+              print("SERVER_PAGE_LINK_COUNT:", len(soup.find_all("a", href=True)))
+              print("SERVER_PAGE_FORM_COUNT:", len(soup.find_all("form")))
+              print("SERVER_PAGE_SCRIPT_SOURCES:", [x.get("src") for x in soup.find_all("script", src=True)[:10]])
+              print("SERVER_PAGE_TEXT_SAMPLE:", soup.get_text(" ", strip=True)[:1000])
+          else:
+              print("SERVER_PAGE_TEST: SKIPPED, API returned no server_page_url")
+          PY
 
       - name: Run Automated File Crawling & Binary Extraction
         env:
