@@ -30,12 +30,12 @@ This crawler strictly respects `robots.txt`, rate limits, and site access contro
 | Source | Access Method | Notes |
 |---|---|---|
 | **PublicVPNList** (`publicvpnlist.com`) | Official REST API v1 (`PUBLICVPNLIST_API_KEY`) + `inbox/publicvpnlist/` | PublicVPNList provides an official API (`/api/v1/servers?protocol=openvpn`). Obtain a free 24-hour or permanent API key at [publicvpnlist.com/api/protocols/openvpn/](https://publicvpnlist.com/api/protocols/openvpn/) and set `PUBLICVPNLIST_API_KEY`. |
-| **IPSpeed** (`ipspeed.info`) | Compliant HTTP + `inbox/ipspeed/` | Currently protected by a Cloudflare anti-bot challenge (`HTTP 403 / cf-mitigated: challenge`). The crawler cleanly detects and logs the challenge without bypassing it. You can drop browser-saved `.ovpn`, `.zip`, `.html`, or `.har` files into `inbox/ipspeed/` for automatic extraction. |
+| **IPSpeed** (`ipspeed.info`) | Dedicated four-stage adapter | Fetches `free-openvpn.php` with the shared Requests-based compliant HTTP client, parses Country/IP/direct `.ovpn` links from HTML tables using BeautifulSoup, downloads each direct config with an 11-second interval, then validates/sanitizes it as an OpenVPN profile. Robots.txt and anti-bot challenges are respected; no challenge bypass is attempted. |
 | **HuntVPN** (`huntvpn.dev`) | Local snapshot ingestion (`inbox/huntvpn/`) | HuntVPN explicitly states on its homepage that automated scraping is prohibited and disallows `/api/` in `robots.txt`. Automated crawling is intentionally disabled; place any personally downloaded configs/archives in `inbox/huntvpn/` to bundle them. |
 | **VPNGate Public** (`vpngate.net`) | Official public CSV API (Base64 `.ovpn`) | Open academic feed with Base64-encoded `.ovpn` configs — works out-of-the-box with no CAPTCHA or API key. |
 | **Local Inbox** (`inbox/`) | Recursive binary/archive extraction | Drop any `.ovpn`, `.zip`, `.tar.gz`, `.gz`, `.bz2`, `.xz`, `.har`, `.html`, `.json`, or `.csv` files here. |
 
-## Quick Start
+## IPSpeed Adapter Flow\n\n1. **HTTP fetch:** request the configured `page_url` (default: `https://ipspeed.info/free-openvpn.php`).\n2. **BeautifulSoup:** parse table rows and extract country, IP, and direct `.ovpn` URLs.\n3. **Downloader:** fetch each direct URL with `download_interval_seconds: 11`.\n4. **Validator:** reject non-OpenVPN payloads and sanitize accepted profiles before they enter the common bundler.\n\nThe live source may return an anti-bot challenge or change its HTML structure. In that case, the adapter reports the block/empty result instead of attempting to bypass the site's access controls.\n\n## Quick Start
 
 ```bash
 pip install -r requirements.txt
