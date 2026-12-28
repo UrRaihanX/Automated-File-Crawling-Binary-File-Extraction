@@ -64,6 +64,16 @@ def _resolve_github_zip_url(repo_url: str, http: CompliantHttpClient) -> Optiona
         return None
 
 
+
+def _publicvpnlist_download_allowed(url: str, allowed_hosts: Set[str]) -> bool:
+    """Accept only HTTPS download URLs on explicitly trusted PublicVPNList hosts."""
+    try:
+        parsed = urlparse(url)
+        return parsed.scheme == "https" and parsed.hostname is not None and parsed.hostname.lower() in allowed_hosts
+    except (TypeError, ValueError):
+        return False
+
+
 def crawl_publicvpnlist_api(
     cfg: Dict[str, Any],
     http: CompliantHttpClient,
@@ -72,11 +82,10 @@ def crawl_publicvpnlist_api(
 ) -> Tuple[List[ExtractedArtifact], SourceRunReport]:
     """Fetch verified OpenVPN records via PublicVPNList's official API v1 / export snapshot.
 
-    Downloads any direct `config_download_url` provided by the API, and for verified
-    records whose `source_url` points to a public GitHub `.ovpn` archive (such as
-    `9xN/auto-ovpn`), downloads the ZIP archive via BinaryFileExtractor and cross-matches
-    each `.ovpn` profile by `(ip, port, proto)` or `config_sha256` to attach live
-    PublicVPNList speed, latency, country, and quality score metadata.
+    Downloads available HTTPS config_download_url values from explicitly trusted
+    PublicVPNList hosts. Temporary download URLs are never written to output or logs.
+    The response must contain a valid OpenVPN profile/archive before it is accepted.
+    GitHub source archives remain a separate, optional fallback path.
     """
     from .ovpn_validator import sanitize_and_parse_ovpn
 
@@ -110,6 +119,14 @@ def crawl_publicvpnlist_api(
     max_pages = int(cfg.get("max_pages", 5))
     resolve_github_sources = bool(cfg.get("resolve_github_sources", True))
     only_verified_matches = bool(cfg.get("only_verified_matches", True))
+    max_direct_downloads = max(0, int(cfg.get("max_direct_downloads", 200)))
+    api_host = (urlparse(api_base).hostname or "").lower()
+    export_host = (urlparse(export_url).hostname or "").lower()
+    allowed_download_hosts = {
+        str(host).strip().lower()
+        for host in cfg.get("allowed_download_hosts", [api_host, export_host, "publicvpnlist.com", "www.publicvpnlist.com"])
+        if str(host).strip()
+    }
     auth_headers = {
         "Authorization": f"Bearer {api_key}",
         "Accept": "application/json",
@@ -178,7 +195,19 @@ def crawl_publicvpnlist_api(
 
         report.discovered_links = len(direct_downloads) + len(github_source_urls)
         report.details["verified_catalog_records"] = len(rows)
+        report.details["config_download_urls_found"] = len(direct_downloads)
         report.details["github_upstream_repos"] = sorted(github_source_urls)
+
+        # Keep download telemetry aggregate-only. Never expose temporary URLs or tokens.
+        direct_stats = {
+            "attempted": 0,
+            "downloaded": 0,
+            "valid_profiles": 0,
+            "invalid_payloads": 0,
+            "failed": 0,
+            "skipped_untrusted_url": 0,
+            "http_statuses": {},
+        }
 
         def _row_meta(row: Dict[str, Any]) -> Dict[str, Any]:
             return {
@@ -193,27 +222,59 @@ def crawl_publicvpnlist_api(
                 "last_checked_at": row.get("last_checked_at"),
             }
 
-        # 2. Download any direct config_download_url links returned by PublicVPNList
-        for dl_url, row in direct_downloads:
+        # 2. Download direct config_download_url values. Do not send the API
+        # bearer token to an untrusted host, and never persist one-time URLs.
+        for dl_url, row in direct_downloads[:max_direct_downloads]:
+            if not _publicvpnlist_download_allowed(dl_url, allowed_download_hosts):
+                direct_stats["skipped_untrusted_url"] += 1
+                continue
+            direct_stats["attempted"] += 1
             try:
-                dl_res = http.get(dl_url, headers=auth_headers, check_robots=False)
-                if dl_res.status_code == 200:
-                    report.downloaded_files += 1
-                    fname = Path(urlparse(dl_url).path).name or "publicvpnlist.ovpn"
-                    artifacts.extend(
-                        extractor.extract_bytes(
-                            data=dl_res.content,
-                            filename=fname,
-                            source_name=name,
-                            origin=dl_url,
-                            metadata=_row_meta(row),
-                        )
-                    )
+                download_headers = {"Accept": "application/octet-stream, text/plain, */*"}
+                if (urlparse(dl_url).hostname or "").lower() in {api_host, export_host}:
+                    download_headers["Authorization"] = f"Bearer {api_key}"
+                dl_res = http.get(dl_url, headers=download_headers, check_robots=False)
+                status_key = str(dl_res.status_code)
+                direct_stats["http_statuses"][status_key] = direct_stats["http_statuses"].get(status_key, 0) + 1
+                if dl_res.status_code != 200:
+                    direct_stats["failed"] += 1
+                    continue
+                final_host = (urlparse(dl_res.url).hostname or "").lower()
+                if final_host not in allowed_download_hosts:
+                    direct_stats["failed"] += 1
+                    direct_stats["skipped_untrusted_url"] += 1
+                    continue
+
+                fname = Path(urlparse(dl_res.url).path).name or "publicvpnlist.ovpn"
+                # Use a stable catalog page/ID as provenance, never the expiring download URL.
+                stable_origin = row.get("server_page_url") or f"{api_base}/servers/{row.get('id', '')}"
+                candidates = extractor.extract_bytes(
+                    data=dl_res.content,
+                    filename=fname,
+                    source_name=name,
+                    origin=str(stable_origin),
+                    metadata=_row_meta(row),
+                )
+                valid_candidates = [
+                    item for item in candidates
+                    if sanitize_and_parse_ovpn(item.content, strip_dangerous=True) is not None
+                ]
+                if not valid_candidates:
+                    direct_stats["invalid_payloads"] += 1
+                    continue
+                artifacts.extend(valid_candidates)
+                direct_stats["downloaded"] += 1
+                direct_stats["valid_profiles"] += len(valid_candidates)
+                report.downloaded_files += 1
             except AntiBotChallengeError:
                 report.details["download_challenge_hit"] = True
+                direct_stats["failed"] += 1
                 break
             except Exception:
+                direct_stats["failed"] += 1
                 continue
+
+        report.details["config_download"] = direct_stats
 
         # 3. Resolve public GitHub ZIP archives referenced by PublicVPNList & cross-match verified rows
         matched_count = 0
