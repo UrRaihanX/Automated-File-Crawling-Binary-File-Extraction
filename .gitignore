@@ -11,4 +11,6 @@ build/
 .DS_Store
 inbox/*
 !inbox/.gitkeep
-\n# Generated VPN profiles may contain embedded private keys/certificates.\noutput/\n
+
+# Generated VPN profiles may contain embedded private keys/certificates.
+output/
