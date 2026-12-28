@@ -54,7 +54,6 @@ def test_validator_sanitizes_dangerous_directives():
 
 
 def test_magic_byte_nested_zip_gzip_tar_extraction():
-    # Build tar -> gzip -> zip (with a zip-slip member path)
     tar_buf = io.BytesIO()
     with tarfile.open(fileobj=tar_buf, mode="w") as tf:
         raw = SAMPLE_OVPN_UDP.encode("utf-8")
@@ -66,7 +65,7 @@ def test_magic_byte_nested_zip_gzip_tar_extraction():
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, "w") as zf:
-        zf.writestr("nested/blob.bin", gz_bytes)  # misleading extension; magic bytes should detect gzip->tar
+        zf.writestr("nested/blob.bin", gz_bytes)
         zf.writestr("direct/first.ovpn", SAMPLE_OVPN)
 
     payload = zip_buf.getvalue()
@@ -170,7 +169,6 @@ def test_free_ai_extractor_offline_fallback():
     assert ai.infer_country_from_context("jp_server.ovpn", "# Japan") == {"country": None, "country_code": None}
 
 
-
 def test_publicvpnlist_download_url_requires_https_and_trusted_host():
     trusted = {"publicvpnlist.com", "www.publicvpnlist.com"}
     assert _publicvpnlist_download_allowed(
@@ -189,10 +187,12 @@ def test_publicvpnlist_download_url_requires_https_and_trusted_host():
         "javascript:alert(1)", trusted
     )
 
-def test_publicvpnlist_supports_short_lived_temporary_ovpn_url():
+
+def test_publicvpnlist_download_url_uses_only_explicit_config_url():
+    direct = "https://publicvpnlist.com/download/config.ovpn"
     temporary = "https://publicvpnlist.com/download/temp-signed-token"
-    assert _publicvpnlist_download_url({"temporary_ovpn_url": temporary}) == temporary
-    assert _publicvpnlist_download_url({"config_download_url": temporary}) == temporary
+    assert _publicvpnlist_download_url({"config_download_url": direct}) == direct
+    # temporary_ovpn_url is a browser-initiated protected flow, not a raw file URL.
+    assert _publicvpnlist_download_url({"temporary_ovpn_url": temporary}) is None
     assert _publicvpnlist_download_url({"download_page_url": temporary}) is None
     assert _publicvpnlist_download_url({"temporary_ovpn_url": None}) is None
-
