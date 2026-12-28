@@ -31,6 +31,8 @@ jobs:
           pip install -r requirements.txt
       - name: Run IPSpeed mirror downloader
         run: python main.py --sources ipspeed_github_mirror --ai-provider none
+      - name: Verify at least one profile was collected
+        run: python -c "import json; d=json.load(open('output/collected_ovpn.json')); assert d.get('total_profiles', 0) > 0, 'No IPSpeed mirror profiles were collected'"
       - name: Upload downloaded profiles and report
         if: always()
         uses: actions/upload-artifact@v4
