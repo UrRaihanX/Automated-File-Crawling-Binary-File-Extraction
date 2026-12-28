@@ -233,7 +233,19 @@ def crawl_publicvpnlist_api(
 
         report.discovered_links = len(direct_downloads) + len(github_source_urls)
         report.details["verified_catalog_records"] = len(rows)
-        report.details["config_download_urls_found"] = len(direct_downloads)
+        report.details["config_download_urls_found"] = sum(
+            1 for row in rows if isinstance(row.get("config_download_url"), str)
+        )
+        report.details["temporary_ovpn_urls_found"] = sum(
+            1 for row in rows if isinstance(row.get("temporary_ovpn_url"), str)
+        )
+        report.details["server_page_urls_found"] = sum(
+            1 for row in rows if isinstance(row.get("server_page_url"), str)
+        )
+        report.details["download_page_urls_found"] = sum(
+            1 for row in rows if isinstance(row.get("download_page_url"), str)
+        )
+        report.details["api_record_fields"] = sorted(str(key) for key in rows[0].keys()) if rows else []
         report.details["github_upstream_repos"] = sorted(github_source_urls)
 
         # Keep download telemetry aggregate-only. Never expose temporary URLs or tokens.
