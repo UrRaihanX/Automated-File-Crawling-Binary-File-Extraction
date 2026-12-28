@@ -85,16 +85,24 @@ def test_server_page_is_not_mistaken_for_direct_download(monkeypatch):
         "links": {"next": None},
     }
 
-    artifacts, report, http = run_crawler(monkeypatch, payload, {})
+    page_body = json.dumps({"id": "example", "ip": "vpn.example.net"})
+    artifacts, report, http = run_crawler(
+        monkeypatch, payload, {page_url: response(page_url, 200, page_body, "application/json")}
+    )
 
     assert artifacts == []
     assert http.calls == [
         "https://publicvpnlist.com/api/v1/servers?protocol=openvpn&status=online"
-        "&page=1&per_page=100&sort=last_checked&order=desc"
+        "&page=1&per_page=100&sort=last_checked&order=desc",
+        page_url,
     ]
+    probe = report.details["server_page_live_probe"]
+    assert probe["http_status"] == 200
+    assert probe["payload_kind"] == "json_metadata"
+    assert probe["valid_ovpn_profile"] is False
     flow = report.details["protected_download_flow"]
     assert flow["server_pages_available"] == 1
-    assert flow["automated_page_requests"] == 0
+    assert flow["automated_page_requests"] == 1
     assert flow["automated_token_requests"] == 0
     assert flow["manual_download_required"] is True
     assert report.details["config_download"]["attempted"] == 0
