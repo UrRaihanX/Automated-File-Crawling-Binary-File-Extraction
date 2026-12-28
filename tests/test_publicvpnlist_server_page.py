@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
+from types import SimpleNamespace
 
 from src.crawlers import crawl_publicvpnlist_api
 from src.models import ExtractedArtifact
@@ -10,10 +10,13 @@ from src.models import ExtractedArtifact
 class FakeHttp:
     def __init__(self, responses):
         self.responses = responses
+        self.calls = []
 
     def get(self, url, headers=None, check_robots=True):
-        response = self.responses[url]
-        return response
+        self.calls.append(url)
+        if url not in self.responses:
+            raise AssertionError(f"Unexpected HTTP request: {url}")
+        return self.responses[url]
 
 
 class FakeExtractor:
@@ -32,7 +35,6 @@ class FakeExtractor:
 
 
 def response(url, status, body, content_type="text/plain"):
-    from types import SimpleNamespace
     return SimpleNamespace(
         url=url,
         status_code=status,
@@ -41,33 +43,16 @@ def response(url, status, body, content_type="text/plain"):
     )
 
 
-def test_server_page_fallback_downloads_valid_ovpn(monkeypatch):
+def run_crawler(monkeypatch, payload, responses):
     monkeypatch.setenv("PUBLICVPNLIST_API_KEY", "test-api-key")
     api_url = (
         "https://publicvpnlist.com/api/v1/servers?protocol=openvpn&status=online"
         "&page=1&per_page=100&sort=last_checked&order=desc"
     )
-    page_url = "https://publicvpnlist.com/server/example"
-    download_url = "https://publicvpnlist.com/downloads/example.ovpn"
-    profile = "client\ndev tun\nproto udp\nremote vpn.example.net 1194\n"
-
-    payload = {
-        "data": [{
-            "id": "example",
-            "ip": "vpn.example.net",
-            "port": 1194,
-            "transport": "udp",
-            "server_page_url": page_url,
-        }],
-        "links": {"next": None},
-    }
-    html = '<html><a href="/downloads/example.ovpn">Download OpenVPN configuration</a></html>'
     http = FakeHttp({
         api_url: response(api_url, 200, json.dumps(payload), "application/json"),
-        page_url: response(page_url, 200, html, "text/html"),
-        download_url: response(download_url, 200, profile, "application/x-openvpn-profile"),
+        **responses,
     })
-
     artifacts, report = crawl_publicvpnlist_api(
         {
             "name": "publicvpnlist",
@@ -84,8 +69,58 @@ def test_server_page_fallback_downloads_valid_ovpn(monkeypatch):
         FakeExtractor(),
         set(),
     )
+    return artifacts, report, http
+
+
+def test_server_page_is_not_mistaken_for_direct_download(monkeypatch):
+    page_url = "https://publicvpnlist.com/server/example"
+    payload = {
+        "data": [{
+            "id": "example",
+            "ip": "vpn.example.net",
+            "port": 1194,
+            "transport": "udp",
+            "server_page_url": page_url,
+        }],
+        "links": {"next": None},
+    }
+
+    artifacts, report, http = run_crawler(monkeypatch, payload, {})
+
+    assert artifacts == []
+    assert http.calls == [
+        "https://publicvpnlist.com/api/v1/servers?protocol=openvpn&status=online"
+        "&page=1&per_page=100&sort=last_checked&order=desc"
+    ]
+    flow = report.details["protected_download_flow"]
+    assert flow["server_pages_available"] == 1
+    assert flow["automated_page_requests"] == 0
+    assert flow["automated_token_requests"] == 0
+    assert flow["manual_download_required"] is True
+    assert report.details["config_download"]["attempted"] == 0
+
+
+def test_explicit_config_download_url_is_downloaded_and_validated(monkeypatch):
+    download_url = "https://publicvpnlist.com/downloads/example.ovpn"
+    profile = "client\\ndev tun\\nproto udp\\nremote vpn.example.net 1194\\n"
+    payload = {
+        "data": [{
+            "id": "example",
+            "ip": "vpn.example.net",
+            "port": 1194,
+            "transport": "udp",
+            "config_download_url": download_url,
+        }],
+        "links": {"next": None},
+    }
+
+    artifacts, report, http = run_crawler(
+        monkeypatch,
+        payload,
+        {download_url: response(download_url, 200, profile, "application/x-openvpn-profile")},
+    )
 
     assert len(artifacts) == 1
     assert artifacts[0].content == profile
-    assert report.details["server_page_fallback"]["candidate_links"] == 1
+    assert download_url in http.calls
     assert report.details["config_download"]["valid_profiles"] == 1
