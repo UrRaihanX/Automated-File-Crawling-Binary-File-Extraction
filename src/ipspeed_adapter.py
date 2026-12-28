@@ -124,7 +124,7 @@ def crawl_ipspeed(
 ) -> tuple[list[ExtractedArtifact], SourceRunReport]:
     """Fetch IPSpeed's public listing and explicitly linked configs with strict pacing."""
     name = cfg.get("name", "ipspeed")
-    page_url = cfg.get("url", "https://ipspeed.info/freevpn_openvpn.php")
+    page_url = cfg.get("url", "https://ipspeed.info/free-openvpn.php")
     interval = max(11.0, float(cfg.get("download_interval_seconds", 11)))
     max_downloads = max(0, int(cfg.get("max_downloads", 50)))
     local_dir = Path(cfg.get("local_inbox_dir", f"inbox/{name}"))
