@@ -1,0 +1,44 @@
+name: IPSpeed Mirror Snapshot Download
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/ipspeed_adapter.py"
+      - "src/extractor.py"
+      - "src/http_client.py"
+      - "main.py"
+      - "sources.yaml"
+      - ".github/workflows/ipspeed-mirror-download.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run IPSpeed mirror downloader
+        run: python main.py --sources ipspeed_github_mirror --ai-provider none
+      - name: Upload downloaded profiles and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipspeed-mirror-ovpn-profiles
+          path: |
+            output/collected_ovpn.json
+            output/crawl_report.json
+            output/ovpn_files/
+          if-no-files-found: warn
+          retention-days: 7
