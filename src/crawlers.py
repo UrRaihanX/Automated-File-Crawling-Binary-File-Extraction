@@ -349,7 +349,7 @@ def crawl_ipspeed(
             report.message = (
                 f"Parsed {report.discovered_links} direct .ovpn link(s), downloaded "
                 f"{report.downloaded_files - local_files} remote file(s), and extracted "
-                f"{len(artifacts) - len([a for a in artifacts if a.origin_url_or_path.startswith(str(local_dir))])} candidate(s)."
+                f"{len(artifacts)} candidate(s) total."
             )
     except AntiBotChallengeError as exc:
         report.status = "partial" if artifacts else "blocked_by_challenge"
