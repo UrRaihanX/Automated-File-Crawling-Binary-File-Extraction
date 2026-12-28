@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
@@ -61,6 +63,8 @@ def write_single_file_bundle(
     ai_provider_used: str,
     write_text_bundle: bool = False,
     text_bundle_path: Path | None = None,
+    write_individual_profiles: bool = True,
+    profiles_dir: Path | None = None,
 ) -> Dict[str, Any]:
     """Write all deduplicated .ovpn profiles into a single unified JSON file."""
     deduped, duplicate_count = deduplicate_records(records)
@@ -82,9 +86,49 @@ def write_single_file_bundle(
         "sources": [rep.to_dict() for rep in reports],
     }
 
+    profile_files = []
+    if write_individual_profiles:
+        target_dir = profiles_dir or output_json_path.parent / "ovpn_files"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for rec in deduped:
+            filename = f"{rec.sha256[:16]}.ovpn"
+            destination = target_dir / filename
+            if not destination.exists():
+                fd, temp_name = tempfile.mkstemp(
+                    prefix=f".{filename}.", suffix=".tmp", dir=str(target_dir)
+                )
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as fh:
+                        fh.write(rec.ovpn_config.rstrip() + "\\n")
+                    os.chmod(temp_name, 0o600)
+                    os.replace(temp_name, destination)
+                except Exception:
+                    try:
+                        os.unlink(temp_name)
+                    except OSError:
+                        pass
+                    raise
+            profile_files.append({
+                "filename": filename,
+                "path": str(destination),
+                "sha256": rec.sha256,
+                "source": rec.source,
+                "remote_host": rec.remote_host,
+                "port": rec.port,
+                "proto": rec.proto,
+            })
+
+    summary["individual_profiles_enabled"] = write_individual_profiles
+    summary["individual_profiles_dir"] = (
+        str(profiles_dir or output_json_path.parent / "ovpn_files")
+        if write_individual_profiles else None
+    )
+    summary["individual_profiles_written"] = len(profile_files)
+
     single_file_payload = {
         "meta": summary,
         "profiles": [r.to_dict() for r in deduped],
+        "profile_files": profile_files,
     }
 
     output_json_path.parent.mkdir(parents=True, exist_ok=True)
