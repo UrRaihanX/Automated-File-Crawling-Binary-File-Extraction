@@ -52,7 +52,7 @@ jobs:
           python -c "import yaml; cfg=yaml.safe_load(open('sources.yaml')); assert any(s.get('name') == 'ipspeed' and s.get('type') == 'ipspeed' for s in cfg['sources'])"
 
   live-smoke:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_live }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run_live) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
