@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 from src.http_client import AntiBotChallengeError, CompliantHttpClient, RobotsDisallowedError
 from src.ipspeed_adapter import extract_ipspeed_entries
 
-URL = "https://ipspeed.info/freevpn_openvpn.php"
+URL = "https://ipspeed.info/free-openvpn.php"
 
 
 def main() -> int:
