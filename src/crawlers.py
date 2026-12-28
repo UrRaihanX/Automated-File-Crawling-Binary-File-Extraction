@@ -193,7 +193,10 @@ def crawl_publicvpnlist_api(
             if isinstance(sha, str) and sha:
                 by_sha256[sha.lower()] = row
 
-            dl_url = row.get("config_download_url")
+            # API v1 may expose config_download_url; metadata snapshots may
+            # instead expose the short-lived temporary_ovpn_url. Both are
+            # official per-record download links and must be treated as secrets.
+            dl_url = row.get("config_download_url") or row.get("temporary_ovpn_url")
             if isinstance(dl_url, str) and dl_url.startswith(("http://", "https://")):
                 direct_downloads.append((dl_url, row))
 
