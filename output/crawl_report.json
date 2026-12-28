@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T05:15:48Z",
+  "generated_at": "2026-12-28T05:16:31Z",
   "schema_version": "1.0",
   "ai_provider": "github_models",
   "total_profiles": 94,
@@ -27,8 +27,8 @@
       "extracted_candidates": 188,
       "valid_profiles": 188,
       "ai_calls": 0,
-      "started_at": "2026-12-28T05:15:42Z",
-      "finished_at": "2026-12-28T05:15:48Z",
+      "started_at": "2026-12-28T05:16:23Z",
+      "finished_at": "2026-12-28T05:16:30Z",
       "details": {
         "verified_catalog_records": 500,
         "config_download_urls_found": 0,
@@ -593,8 +593,12 @@
           "http_status": 200,
           "content_type": "",
           "response_bytes": 1773,
-          "payload_kind": "other",
-          "json_keys": [],
+          "payload_kind": "json_metadata",
+          "json_keys": [
+            "data",
+            "links",
+            "meta"
+          ],
           "has_config_download_url": false,
           "valid_ovpn_profile": false
         },
