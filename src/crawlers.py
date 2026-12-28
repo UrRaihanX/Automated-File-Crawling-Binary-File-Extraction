@@ -277,7 +277,7 @@ def crawl_publicvpnlist_api(
             try:
                 page_res = http.get(
                     page_url,
-                    headers={"Accept": "text/html,application/xhtml+xml"},
+                    headers={**auth_headers, "Accept": "text/html,application/xhtml+xml"},
                     check_robots=False,
                 )
                 status_key = str(page_res.status_code)
