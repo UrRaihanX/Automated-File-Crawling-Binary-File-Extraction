@@ -41,7 +41,6 @@ sources:
     max_pages: 5
     per_page: 100
     max_direct_downloads: 200
-    max_server_page_fallbacks: 25
     allowed_download_hosts:
       - "publicvpnlist.com"
       - "www.publicvpnlist.com"
