@@ -70,6 +70,11 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PROFILE_COUNT=$(python -c "import json; print(json.load(open('output/collected_ovpn.json', encoding='utf-8')).get('meta', {}).get('total_profiles', 0))")
+          if [ "$PROFILE_COUNT" -le 0 ]; then
+            echo "No valid profiles collected. Keeping the previously committed dataset unchanged."
+            exit 0
+          fi
           git add output/collected_ovpn.json output/crawl_report.json
           if [ -f output/collected_ovpn.bundle.txt ]; then
             git add output/collected_ovpn.bundle.txt
