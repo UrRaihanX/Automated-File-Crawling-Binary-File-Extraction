@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T05:07:04Z",
+  "generated_at": "2026-12-28T05:10:02Z",
   "schema_version": "1.0",
   "ai_provider": "github_models",
   "total_profiles": 94,
@@ -27,8 +27,8 @@
       "extracted_candidates": 188,
       "valid_profiles": 188,
       "ai_calls": 0,
-      "started_at": "2026-12-28T05:06:57Z",
-      "finished_at": "2026-12-28T05:07:03Z",
+      "started_at": "2026-12-28T05:09:54Z",
+      "finished_at": "2026-12-28T05:10:00Z",
       "details": {
         "verified_catalog_records": 500,
         "config_download_urls_found": 0,
