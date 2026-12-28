@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T04:08:44Z",
+  "generated_at": "2026-12-28T05:07:04Z",
   "schema_version": "1.0",
   "ai_provider": "github_models",
   "total_profiles": 94,
@@ -12,23 +12,23 @@
     "udp": 11
   },
   "counts_by_country": {
-    "JP": 11,
+    "JP": 12,
     "KR": 2,
-    "UNKNOWN": 81
+    "UNKNOWN": 80
   },
   "sources": [
     {
       "source": "publicvpnlist",
       "source_type": "publicvpnlist_api",
       "status": "ok",
-      "message": "Fetched 500 live verified records from PublicVPNList official export; resolved 2 upstream GitHub archive(s) and matched 26 verified .ovpn profile(s).",
+      "message": "Fetched 500 live verified PublicVPNList records; found 0 explicit config download URL(s), resolved 2 upstream GitHub archive(s), and matched 28 verified .ovpn profile(s). 500 record(s) expose only protected server pages; manual, user-initiated download is required.",
       "discovered_links": 2,
       "downloaded_files": 1,
       "extracted_candidates": 188,
       "valid_profiles": 188,
       "ai_calls": 0,
-      "started_at": "2026-12-28T04:08:12Z",
-      "finished_at": "2026-12-28T04:08:43Z",
+      "started_at": "2026-12-28T05:06:57Z",
+      "finished_at": "2026-12-28T05:07:03Z",
       "details": {
         "verified_catalog_records": 500,
         "config_download_urls_found": 0,
@@ -86,15 +86,12 @@
           "https://github.com/9xN/auto-ovpn",
           "https://github.com/zoultan/ovpn"
         ],
-        "server_page_fallback": {
-          "attempted": 25,
-          "fetched": 0,
-          "http_statuses": {
-            "401": 25
-          },
-          "candidate_links": 0,
-          "failed": 25,
-          "skipped_limit": 475
+        "protected_download_flow": {
+          "server_pages_available": 500,
+          "automated_page_requests": 0,
+          "automated_token_requests": 0,
+          "manual_download_required": true,
+          "reason": "server_page_url is a detail page; OpenVPN download requires PublicVPNList's protected live-check and single-use-token flow. Automated bulk mirroring is not supported."
         },
         "config_download": {
           "attempted": 0,
@@ -105,7 +102,7 @@
           "skipped_untrusted_url": 0,
           "http_statuses": {}
         },
-        "verified_ovpn_matched": 26
+        "verified_ovpn_matched": 28
       }
     }
   ]
