@@ -1,4 +1,4 @@
-name: IPSpeed Mirror Snapshot Download
+name: IPSpeed Direct Source Download
 
 on:
   push:
@@ -29,15 +29,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Run IPSpeed mirror downloader
-        run: python main.py --sources ipspeed_github_mirror --ai-provider none
-      - name: Verify at least one profile was collected
-        run: python -c "import json; d=json.load(open('output/collected_ovpn.json')); assert d.get('total_profiles', 0) > 0, 'No IPSpeed mirror profiles were collected'"
-      - name: Upload downloaded profiles and report
+      - name: Run direct IPSpeed downloader
+        run: python main.py --sources ipspeed --ai-provider none
+      - name: Verify at least one direct IPSpeed profile was collected
+        run: python -c "import json; d=json.load(open('output/collected_ovpn.json')); assert d.get('total_profiles', 0) > 0, 'No direct IPSpeed profiles were collected'"
+      - name: Upload direct IPSpeed profiles and report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ipspeed-mirror-ovpn-profiles
+          name: ipspeed-direct-ovpn-profiles
           path: |
             output/collected_ovpn.json
             output/crawl_report.json
