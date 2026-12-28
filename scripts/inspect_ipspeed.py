@@ -10,7 +10,7 @@ from src.ipspeed_browser import inspect_ipspeed_page
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inspect IPSpeed with a normal visible browser.")
-    parser.add_argument("--url", default="https://ipspeed.info/freevpn_openvpn.php")
+    parser.add_argument("--url", default="https://ipspeed.info/free-openvpn.php")
     parser.add_argument("--output-dir", default="inbox/ipspeed")
     parser.add_argument("--headless", action="store_true")
     parser.add_argument("--wait-for-user", action="store_true")
