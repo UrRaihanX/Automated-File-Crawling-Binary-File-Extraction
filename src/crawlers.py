@@ -267,6 +267,41 @@ def crawl_publicvpnlist_api(
             and isinstance(row.get("server_page_url"), str)
             and row.get("server_page_url", "").startswith("https://")
         ]
+
+        # One live GET probe of a catalog detail endpoint only. This checks whether
+        # server_page_url itself serves an OVPN payload; it never requests a token.
+        page_probe: Dict[str, Any] = {"attempted": False}
+        if protected_page_rows:
+            page_probe["attempted"] = True
+            try:
+                probe_res = http.get(
+                    protected_page_rows[0]["server_page_url"],
+                    headers=auth_headers,
+                    check_robots=False,
+                )
+                probe_content_type = str(probe_res.headers.get("Content-Type", ""))
+                probe_text = probe_res.content.decode("utf-8", errors="ignore")
+                probe_profile = sanitize_and_parse_ovpn(probe_text, strip_dangerous=True)
+                probe_json: Dict[str, Any] = {}
+                if "json" in probe_content_type.lower():
+                    try:
+                        parsed_probe = json.loads(probe_text)
+                        if isinstance(parsed_probe, dict):
+                            probe_json = parsed_probe
+                    except (TypeError, ValueError):
+                        pass
+                page_probe.update({
+                    "http_status": probe_res.status_code,
+                    "content_type": probe_content_type,
+                    "response_bytes": len(probe_res.content),
+                    "payload_kind": "valid_ovpn" if probe_profile is not None else ("json_metadata" if probe_json else "other"),
+                    "json_keys": sorted(str(key) for key in probe_json.keys()),
+                    "has_config_download_url": isinstance(probe_json.get("config_download_url"), str),
+                    "valid_ovpn_profile": probe_profile is not None,
+                })
+            except Exception as exc:
+                page_probe["error"] = type(exc).__name__
+        report.details["server_page_live_probe"] = page_probe
         report.details["protected_download_flow"] = {
             "server_pages_available": len(protected_page_rows),
             "automated_page_requests": 0,
