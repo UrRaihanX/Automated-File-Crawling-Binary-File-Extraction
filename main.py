@@ -23,6 +23,7 @@ from src.crawlers import (
 from src.extractor import BinaryFileExtractor
 from src.http_client import CompliantHttpClient
 from src.models import OvpnRecord, SourceRunReport
+from src.ipspeed_adapter import crawl_ipspeed
 from src.ovpn_validator import artifact_to_record
 
 
@@ -79,6 +80,8 @@ def run_pipeline(
         src_type = src.get("type", "")
         if src_type == "publicvpnlist_api":
             artifacts, report = crawl_publicvpnlist_api(src, http, extractor, claimed_paths)
+        elif src_type == "ipspeed":
+            artifacts, report = crawl_ipspeed(src, http, extractor, claimed_paths)
         elif src_type == "web_ovpn":
             artifacts, report = crawl_web_ovpn(src, http, extractor, ai, claimed_paths)
         elif src_type == "local_snapshot_only":
