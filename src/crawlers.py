@@ -65,6 +65,14 @@ def _resolve_github_zip_url(repo_url: str, http: CompliantHttpClient) -> Optiona
 
 
 
+def _publicvpnlist_download_url(row: Dict[str, Any]) -> Optional[str]:
+    """Return an official per-record OpenVPN URL without persisting it."""
+    value = row.get("config_download_url") or row.get("temporary_ovpn_url")
+    if isinstance(value, str) and value.startswith(("http://", "https://")):
+        return value
+    return None
+
+
 def _publicvpnlist_download_allowed(url: str, allowed_hosts: Set[str]) -> bool:
     """Accept only HTTPS download URLs on explicitly trusted PublicVPNList hosts."""
     try:
@@ -193,11 +201,9 @@ def crawl_publicvpnlist_api(
             if isinstance(sha, str) and sha:
                 by_sha256[sha.lower()] = row
 
-            # API v1 may expose config_download_url; metadata snapshots may
-            # instead expose the short-lived temporary_ovpn_url. Both are
-            # official per-record download links and must be treated as secrets.
-            dl_url = row.get("config_download_url") or row.get("temporary_ovpn_url")
-            if isinstance(dl_url, str) and dl_url.startswith(("http://", "https://")):
+            # Both fields are short-lived per-record links; never persist them.
+            dl_url = _publicvpnlist_download_url(row)
+            if dl_url:
                 direct_downloads.append((dl_url, row))
 
             src_url = row.get("source_url")
