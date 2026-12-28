@@ -141,31 +141,52 @@ def crawl_publicvpnlist_api(
     }
 
     rows: List[Dict[str, Any]] = []
+    api_diagnostics: Dict[str, Any] = {
+        "http_statuses": [],
+        "pages_fetched": 0,
+        "payload_keys": [],
+        "fallback_reason": None,
+    }
     try:
-        # 1. Prefer the authenticated paginated API because it can expose
-        # per-record config_download_url fields. The bulk export is metadata-only
-        # on some plans and is retained as a fallback for catalog metadata.
-        next_url: str | None = f"{api_base}/servers?protocol=openvpn&status=online&per_page={per_page}"
+        # 1. Prefer the documented authenticated API. Explicitly send page=1,
+        # per_page<=200, and the documented sort/order parameters.
+        next_url: str | None = (
+            f"{api_base}/servers?protocol=openvpn&status=online"
+            f"&page=1&per_page={min(per_page, 200)}&sort=last_checked&order=desc"
+        )
         pages_fetched = 0
         while next_url and pages_fetched < max_pages:
             res = http.get(next_url, headers=auth_headers, check_robots=False)
+            api_diagnostics["http_statuses"].append(res.status_code)
             if res.status_code == 401:
                 report.status = "requires_api_key"
                 report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
+                report.details["api"] = api_diagnostics
                 report.finished_at = utc_now_iso()
                 return artifacts, report
             if res.status_code != 200:
+                api_diagnostics["fallback_reason"] = f"API list returned HTTP {res.status_code}"
                 break
             payload = json.loads(res.content.decode("utf-8", errors="ignore"))
-            page_rows = payload.get("data", [])
+            if isinstance(payload, dict):
+                api_diagnostics["payload_keys"] = sorted(str(key) for key in payload.keys())
+            page_rows = payload.get("data", []) if isinstance(payload, dict) else []
             if isinstance(page_rows, list):
                 rows.extend(row for row in page_rows if isinstance(row, dict))
+            else:
+                api_diagnostics["fallback_reason"] = "API response data field was not a list"
+                break
             pages_fetched += 1
-            next_url = payload.get("links", {}).get("next")
+            api_diagnostics["pages_fetched"] = pages_fetched
+            links = payload.get("links", {}) if isinstance(payload, dict) else {}
+            next_url = links.get("next") if isinstance(links, dict) else None
+        if not rows and not api_diagnostics["fallback_reason"]:
+            api_diagnostics["fallback_reason"] = "API returned an empty data list"
 
         # Fall back to the bulk snapshot only when the authenticated API list
         # returned no records. The snapshot may not include direct config URLs.
         if not rows:
+            report.details["api"] = api_diagnostics
             exp_res = http.get(export_url, headers=auth_headers, check_robots=False)
             if exp_res.status_code == 401:
                 report.status = "requires_api_key"
