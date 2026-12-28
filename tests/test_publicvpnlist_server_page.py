@@ -128,3 +128,33 @@ remote vpn.example.net 1194
     assert artifacts[0].content == profile
     assert download_url in http.calls
     assert report.details["config_download"]["valid_profiles"] == 1
+
+
+def test_manual_inbox_profile_is_ingested_without_api_key(monkeypatch, tmp_path):
+    monkeypatch.delenv("PUBLICVPNLIST_API_KEY", raising=False)
+    inbox = tmp_path / "publicvpnlist"
+    inbox.mkdir()
+    profile = inbox / "manual-server.ovpn"
+    profile.write_text(
+        "client\\ndev tun\\nproto udp\\nremote vpn.example.net 1194\\nnobind\\n",
+        encoding="utf-8",
+    )
+
+    from src.extractor import BinaryFileExtractor
+
+    artifacts, report = crawl_publicvpnlist_api(
+        {
+            "name": "publicvpnlist",
+            "type": "publicvpnlist_api",
+            "local_inbox_dir": str(inbox),
+        },
+        FakeHttp({}),
+        BinaryFileExtractor(),
+        set(),
+    )
+
+    assert len(artifacts) == 1
+    assert artifacts[0].filename == "manual-server.ovpn"
+    assert artifacts[0].content.startswith("client")
+    assert report.status == "ok"
+    assert report.downloaded_files == 1
