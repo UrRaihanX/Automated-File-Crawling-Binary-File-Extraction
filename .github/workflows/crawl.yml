@@ -4,6 +4,9 @@ on:
   schedule:
     # Run every 6 hours
     - cron: "0 */6 * * *"
+  push:
+    branches:
+      - feature/ipspeed-adapter
   workflow_dispatch:
     inputs:
       ai_provider:
@@ -23,6 +26,8 @@ permissions:
 jobs:
   crawl-and-extract:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: .
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -40,13 +45,21 @@ jobs:
       - name: Run unit tests
         run: pytest -q
 
-      - name: Run Automated File Crawling & Binary Extraction
+      - name: Run IPSpeed live smoke test on feature branch
+        if: github.ref == 'refs/heads/feature/ipspeed-adapter'
         env:
-          # Free AI providers (GitHub Models uses GITHUB_TOKEN automatically for free)
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # One live download attempt only, to verify end-to-end collection safely.
+          sed -i 's/max_downloads: 20/max_downloads: 1/' sources.yaml
+          python main.py --sources ipspeed --ai-provider none
+
+      - name: Run full configured crawl
+        if: github.ref != 'refs/heads/feature/ipspeed-adapter'
+        env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          # Official PublicVPNList API v1 Bearer key (24h or permanent key)
           PUBLICVPNLIST_API_KEY: ${{ secrets.PUBLICVPNLIST_API_KEY }}
         run: |
           ARGS="--ai-provider ${{ inputs.ai_provider || 'auto' }}"
