@@ -24,7 +24,7 @@ from src.extractor import BinaryFileExtractor
 from src.http_client import CompliantHttpClient
 from src.models import OvpnRecord, SourceRunReport
 from src.ovpn_validator import artifact_to_record
-from src.ipspeed_adapter import crawl_ipspeed
+from src.ipspeed_adapter import crawl_ipspeed, crawl_ipspeed_github_mirror
 
 
 def load_config(config_path: Path) -> Dict[str, Any]:
@@ -80,6 +80,8 @@ def run_pipeline(
         src_type = src.get("type", "")
         if src_type == "ipspeed":
             artifacts, report = crawl_ipspeed(src, http, extractor, claimed_paths)
+        elif src_type == "ipspeed_github_mirror":
+            artifacts, report = crawl_ipspeed_github_mirror(src, http, extractor)
         elif src_type == "publicvpnlist_api":
             artifacts, report = crawl_publicvpnlist_api(src, http, extractor, claimed_paths)
         elif src_type == "web_ovpn":

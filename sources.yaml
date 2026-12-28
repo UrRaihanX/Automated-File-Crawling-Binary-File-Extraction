@@ -65,6 +65,19 @@ sources:
       on ipspeed.info are accepted. Cloudflare/CAPTCHA challenges and access controls
       stop remote collection without bypass. Browser-saved snapshots remain supported.
 
+  - name: ipspeed_github_mirror
+    type: ipspeed_github_mirror
+    enabled: true
+    tree_api_url: "https://api.github.com/repos/gr33n37/ovpn/git/trees/main?recursive=1"
+    raw_base_url: "https://raw.githubusercontent.com/gr33n37/ovpn/main/"
+    path_prefix: "[IPSPEED]/"
+    max_downloads: 400
+    download_interval_seconds: 1.1
+    notes: >
+      Optional fallback using IPSpeed-attributed .ovpn snapshots from the public
+      gr33n37/ovpn GitHub mirror. This is not a live IPSpeed feed; snapshots may be
+      stale. Files are downloaded to local pipeline output and are not committed.
+
   - name: huntvpn
     type: local_snapshot_only
     enabled: true
