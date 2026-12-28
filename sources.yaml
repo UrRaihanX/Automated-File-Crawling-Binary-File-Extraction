@@ -70,7 +70,7 @@ sources:
     enabled: true
     tree_api_url: "https://api.github.com/repos/gr33n37/ovpn/git/trees/main?recursive=1"
     raw_base_url: "https://raw.githubusercontent.com/gr33n37/ovpn/main/"
-    path_prefix: "[IPSPEED]/"
+    path_prefix: "[IPSPEED] "
     max_downloads: 400
     download_interval_seconds: 1.1
     notes: >
