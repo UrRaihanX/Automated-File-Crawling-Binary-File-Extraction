@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-28T04:08:44Z",
+  "generated_at": "2026-12-28T04:29:45Z",
   "schema_version": "1.0",
   "ai_provider": "github_models",
   "total_profiles": 94,
@@ -12,23 +12,23 @@
     "udp": 11
   },
   "counts_by_country": {
-    "JP": 11,
+    "JP": 12,
     "KR": 2,
-    "UNKNOWN": 81
+    "UNKNOWN": 80
   },
   "sources": [
     {
       "source": "publicvpnlist",
       "source_type": "publicvpnlist_api",
       "status": "ok",
-      "message": "Fetched 500 live verified records from PublicVPNList official export; resolved 2 upstream GitHub archive(s) and matched 26 verified .ovpn profile(s).",
+      "message": "Fetched 500 live verified records from PublicVPNList official export; resolved 2 upstream GitHub archive(s) and matched 28 verified .ovpn profile(s).",
       "discovered_links": 2,
       "downloaded_files": 1,
       "extracted_candidates": 188,
       "valid_profiles": 188,
       "ai_calls": 0,
-      "started_at": "2026-12-28T04:08:12Z",
-      "finished_at": "2026-12-28T04:08:43Z",
+      "started_at": "2026-12-28T04:29:13Z",
+      "finished_at": "2026-12-28T04:29:44Z",
       "details": {
         "verified_catalog_records": 500,
         "config_download_urls_found": 0,
@@ -105,8 +105,53 @@
           "skipped_untrusted_url": 0,
           "http_statuses": {}
         },
-        "verified_ovpn_matched": 26
+        "verified_ovpn_matched": 28
       }
+    },
+    {
+      "source": "ipspeed",
+      "source_type": "web_ovpn",
+      "status": "blocked_by_challenge",
+      "message": "Remote fetch blocked (Anti-bot challenge detected at https://ipspeed.info/freevpn_openvpn.php (403): Cloudflare cf-mitigated challenge). To include profiles without bypassing anti-bot protections, save browser-downloaded .ovpn/.zip/.html/.har files into inbox/ipspeed/.",
+      "discovered_links": 0,
+      "downloaded_files": 0,
+      "extracted_candidates": 0,
+      "valid_profiles": 0,
+      "ai_calls": 0,
+      "started_at": "2026-12-28T04:29:45Z",
+      "finished_at": "2026-12-28T04:29:45Z",
+      "details": {}
+    },
+    {
+      "source": "huntvpn",
+      "source_type": "local_snapshot_only",
+      "status": "disallowed_by_policy",
+      "message": "HuntVPN explicitly prohibits automated scraping on its homepage and disallows /api/ in robots.txt. Automated crawling is intentionally disabled; place any personally downloaded .ovpn files or archives in inbox/huntvpn/ to include them.",
+      "discovered_links": 0,
+      "downloaded_files": 0,
+      "extracted_candidates": 0,
+      "valid_profiles": 0,
+      "ai_calls": 0,
+      "started_at": "2026-12-28T04:29:45Z",
+      "finished_at": "2026-12-28T04:29:45Z",
+      "details": {
+        "site_url": "https://huntvpn.dev/",
+        "local_inbox_dir": "inbox/huntvpn"
+      }
+    },
+    {
+      "source": "local_inbox",
+      "source_type": "local_inbox",
+      "status": "empty",
+      "message": "Scanned 0 unclaimed file(s) in inbox/, extracted 0 candidate(s).",
+      "discovered_links": 0,
+      "downloaded_files": 0,
+      "extracted_candidates": 0,
+      "valid_profiles": 0,
+      "ai_calls": 0,
+      "started_at": "2026-12-28T04:29:45Z",
+      "finished_at": "2026-12-28T04:29:45Z",
+      "details": {}
     }
   ]
 }
