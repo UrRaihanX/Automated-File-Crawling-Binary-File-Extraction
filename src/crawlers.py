@@ -244,6 +244,13 @@ def crawl_publicvpnlist_api(
         report.details["server_page_urls_found"] = sum(
             1 for row in rows if isinstance(row.get("server_page_url"), str)
         )
+        # Publish the stable catalog page URLs so maintainers can inspect them manually.
+        # Do not fetch protected pages or generate single-use download tokens here.
+        report.details["server_page_urls"] = sorted({
+            row["server_page_url"] for row in rows
+            if isinstance(row.get("server_page_url"), str)
+            and row["server_page_url"].startswith("https://")
+        })
         report.details["download_page_urls_found"] = sum(
             1 for row in rows if isinstance(row.get("download_page_url"), str)
         )
