@@ -6,7 +6,9 @@ import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
+
+from bs4 import BeautifulSoup
 
 from .ai_extractor import FreeAIExtractor
 from .extractor import BinaryFileExtractor, extract_candidate_links
@@ -247,6 +249,62 @@ def crawl_publicvpnlist_api(
         )
         report.details["api_record_fields"] = sorted(str(key) for key in rows[0].keys()) if rows else []
         report.details["github_upstream_repos"] = sorted(github_source_urls)
+
+        # When the API omits config_download_url, open the official server page
+        # and discover only explicit download links exposed by its HTML.
+        # This follows the published fallback; it does not bypass CAPTCHA or JS challenges.
+        page_stats = {
+            "attempted": 0,
+            "fetched": 0,
+            "http_statuses": {},
+            "candidate_links": 0,
+            "failed": 0,
+        }
+        known_download_urls = {url for url, _ in direct_downloads}
+        for row in rows:
+            if _publicvpnlist_download_url(row):
+                continue
+            page_url = row.get("server_page_url")
+            if not isinstance(page_url, str) or not page_url.startswith("https://"):
+                continue
+            if not _publicvpnlist_download_allowed(page_url, allowed_download_hosts):
+                continue
+            page_stats["attempted"] += 1
+            try:
+                page_res = http.get(
+                    page_url,
+                    headers={"Accept": "text/html,application/xhtml+xml"},
+                    check_robots=False,
+                )
+                status_key = str(page_res.status_code)
+                page_stats["http_statuses"][status_key] = page_stats["http_statuses"].get(status_key, 0) + 1
+                if page_res.status_code != 200:
+                    page_stats["failed"] += 1
+                    continue
+                page_stats["fetched"] += 1
+                html = page_res.content.decode("utf-8", errors="replace")
+                soup = BeautifulSoup(html, "html.parser")
+                for link in soup.find_all("a", href=True):
+                    href = str(link.get("href", "")).strip()
+                    label = " ".join(link.get_text(" ", strip=True).lower().split())
+                    hint = f"{href.lower()} {label}"
+                    if not any(word in hint for word in ("download", ".ovpn", "configuration", "config")):
+                        continue
+                    candidate_url = urljoin(page_res.url, href)
+                    if candidate_url in known_download_urls:
+                        continue
+                    if not _publicvpnlist_download_allowed(candidate_url, allowed_download_hosts):
+                        continue
+                    direct_downloads.append((candidate_url, row))
+                    known_download_urls.add(candidate_url)
+                    page_stats["candidate_links"] += 1
+            except AntiBotChallengeError:
+                page_stats["failed"] += 1
+                report.details["server_page_challenge_hit"] = True
+            except Exception:
+                page_stats["failed"] += 1
+                continue
+        report.details["server_page_fallback"] = page_stats
 
         # Keep download telemetry aggregate-only. Never expose temporary URLs or tokens.
         direct_stats = {
