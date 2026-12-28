@@ -56,7 +56,7 @@ sources:
   - name: ipspeed
     type: ipspeed
     enabled: true
-    url: "https://ipspeed.info/freevpn_openvpn.php"
+    url: "https://ipspeed.info/free-openvpn.php"
     local_inbox_dir: "inbox/ipspeed"
     max_downloads: 50
     download_interval_seconds: 11
