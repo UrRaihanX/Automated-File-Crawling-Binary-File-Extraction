@@ -23,6 +23,8 @@ permissions:
 jobs:
   crawl-and-extract:
     runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: .
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -40,13 +42,21 @@ jobs:
       - name: Run unit tests
         run: pytest -q
 
-      - name: Run Automated File Crawling & Binary Extraction
+      - name: Run IPSpeed live smoke test on feature branch
+        if: github.ref == 'refs/heads/feature/ipspeed-adapter'
         env:
-          # Free AI providers (GitHub Models uses GITHUB_TOKEN automatically for free)
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # One live download attempt only, to verify end-to-end collection safely.
+          sed -i 's/max_downloads: 20/max_downloads: 1/' sources.yaml
+          python main.py --sources ipspeed --ai-provider none
+
+      - name: Run full configured crawl
+        if: github.ref != 'refs/heads/feature/ipspeed-adapter'
+        env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          # Official PublicVPNList API v1 Bearer key (24h or permanent key)
           PUBLICVPNLIST_API_KEY: ${{ secrets.PUBLICVPNLIST_API_KEY }}
         run: |
           ARGS="--ai-provider ${{ inputs.ai_provider || 'auto' }}"
@@ -56,9 +66,15 @@ jobs:
           python main.py $ARGS
 
       - name: Commit updated single-file OVPN bundle
+        if: github.ref != 'refs/heads/feature/ipspeed-adapter'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PROFILE_COUNT=$(python -c "import json; print(json.load(open('output/collected_ovpn.json', encoding='utf-8')).get('meta', {}).get('total_profiles', 0))")
+          if [ "$PROFILE_COUNT" -le 0 ]; then
+            echo "No valid profiles collected. Keeping the previously committed dataset unchanged."
+            exit 0
+          fi
           git add output/collected_ovpn.json output/crawl_report.json
           if [ -f output/collected_ovpn.bundle.txt ]; then
             git add output/collected_ovpn.bundle.txt

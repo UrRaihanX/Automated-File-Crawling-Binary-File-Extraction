@@ -14,6 +14,7 @@ from src.ai_extractor import FreeAIExtractor
 from src.bundler import deduplicate_records, write_single_file_bundle
 from src.extractor import BinaryFileExtractor, detect_magic_type, extract_candidate_links
 from src.models import ExtractedArtifact, SourceRunReport
+from src.ipspeed_adapter import parse_ipspeed_listing
 from src.ovpn_validator import artifact_to_record, sanitize_and_parse_ovpn
 
 SAMPLE_OVPN = """client
@@ -167,3 +168,35 @@ def test_free_ai_extractor_offline_fallback():
     assert ai.enabled is False
     assert ai.discover_ovpn_links("<a href='/a.ovpn'>a</a>", "https://example.com") == []
     assert ai.infer_country_from_context("jp_server.ovpn", "# Japan") == {"country": None, "country_code": None}
+
+
+
+def test_ipspeed_listing_parser_extracts_only_same_site_ovpn_links():
+    html = """
+    <html><body><table>
+      <tr><th>#</th><th>Country</th><th>Config</th><th>Uptime</th><th>Ping</th></tr>
+      <tr>
+        <td>1</td><td>France</td>
+        <td><a href="/ovpn/45.152.19.83.ovpn">45.152.19.83.ovpn</a></td>
+        <td>25 day(s)</td><td>14 ms</td>
+      </tr>
+      <tr>
+        <td>2</td><td>Japan</td>
+        <td><a href="https://evil.example/ovpn/1.2.3.4.ovpn">external</a></td>
+        <td>2 day(s)</td><td>50 ms</td>
+      </tr>
+      <tr>
+        <td>3</td><td>Germany</td>
+        <td><a href="/ovpn/45.152.19.83.ovpn">duplicate</a></td>
+        <td>25 day(s)</td><td>14 ms</td>
+      </tr>
+    </table></body></html>
+    """
+    rows = parse_ipspeed_listing(html)
+    assert len(rows) == 1
+    assert rows[0]["url"] == "https://ipspeed.info/ovpn/45.152.19.83.ovpn"
+    assert rows[0]["filename"] == "45.152.19.83.ovpn"
+    assert rows[0]["ip"] == "45.152.19.83"
+    assert rows[0]["country"] == "France"
+    assert rows[0]["uptime_days"] == 25
+    assert rows[0]["ping_ms"] == 14
