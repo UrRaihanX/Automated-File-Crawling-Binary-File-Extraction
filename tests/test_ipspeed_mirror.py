@@ -21,10 +21,10 @@ class FakeHttp:
         if "api.github.com" in url:
             payload = {
                 "tree": [
-                    {"type": "blob", "path": "[IPSPEED]/Japan/test.ovpn"},
-                    {"type": "blob", "path": "[IPSPEED]/Japan/readme.txt"},
+                    {"type": "blob", "path": "[IPSPEED] Japan/test.ovpn"},
+                    {"type": "blob", "path": "[IPSPEED] Japan/readme.txt"},
                     {"type": "blob", "path": "[FOVPN] Japan/other.ovpn"},
-                    {"type": "tree", "path": "[IPSPEED]/Japan/folder"},
+                    {"type": "tree", "path": "[IPSPEED] Japan/folder"},
                 ]
             }
             return FakeResponse(url, 200, json.dumps(payload).encode())
@@ -38,7 +38,7 @@ def test_mirror_downloads_only_ipspeed_ovpn_files():
         "name": "ipspeed_github_mirror",
         "tree_api_url": "https://api.github.com/repos/gr33n37/ovpn/git/trees/main?recursive=1",
         "raw_base_url": "https://raw.githubusercontent.com/gr33n37/ovpn/main/",
-        "path_prefix": "[IPSPEED]/",
+        "path_prefix": "[IPSPEED] ",
         "max_downloads": 10,
         "download_interval_seconds": 1,
     }
