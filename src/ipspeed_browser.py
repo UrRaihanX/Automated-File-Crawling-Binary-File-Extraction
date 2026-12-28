@@ -25,7 +25,7 @@ def classify_page(title: str, body: str) -> str:
 
 
 def inspect_ipspeed_page(
-    url: str = "https://ipspeed.info/freevpn_openvpn.php",
+    url: str = "https://ipspeed.info/free-openvpn.php",
     output_dir: str | Path = "inbox/ipspeed",
     headless: bool = False,
     wait_for_user: bool = False,
