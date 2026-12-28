@@ -263,7 +263,7 @@ def crawl_ipspeed_github_mirror(
         "raw_base_url",
         "https://raw.githubusercontent.com/gr33n37/ovpn/main/",
     )
-    path_prefix = cfg.get("path_prefix", "[IPSPEED]/")
+    path_prefix = cfg.get("path_prefix", "[IPSPEED] ")
     max_downloads = max(0, int(cfg.get("max_downloads", 400)))
     interval = max(1.0, float(cfg.get("download_interval_seconds", 1.1)))
     report = SourceRunReport(
