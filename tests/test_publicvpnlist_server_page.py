@@ -102,7 +102,11 @@ def test_server_page_is_not_mistaken_for_direct_download(monkeypatch):
 
 def test_explicit_config_download_url_is_downloaded_and_validated(monkeypatch):
     download_url = "https://publicvpnlist.com/downloads/example.ovpn"
-    profile = "client\\ndev tun\\nproto udp\\nremote vpn.example.net 1194\\n"
+    profile = """client
+dev tun
+proto udp
+remote vpn.example.net 1194
+"""
     payload = {
         "data": [{
             "id": "example",
