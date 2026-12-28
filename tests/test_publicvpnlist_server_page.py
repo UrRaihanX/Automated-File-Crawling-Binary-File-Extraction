@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from src.crawlers import crawl_publicvpnlist_api
-from src.models import ExtractedArtifact, FetchResult if False else ExtractedArtifact
+from src.models import ExtractedArtifact
 
 
 class FakeHttp:
