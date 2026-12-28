@@ -134,34 +134,42 @@ def crawl_publicvpnlist_api(
 
     rows: List[Dict[str, Any]] = []
     try:
-        # 1. Prefer the single-request official snapshot export (complete dataset, no pagination)
-        exp_res = http.get(export_url, headers=auth_headers, check_robots=False)
-        if exp_res.status_code == 401:
-            report.status = "requires_api_key"
-            report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
-            report.finished_at = utc_now_iso()
-            return artifacts, report
-        if exp_res.status_code == 200:
-            payload = json.loads(exp_res.content.decode("utf-8", errors="ignore"))
-            rows = payload.get("records") or payload.get("data") or []
-            report.downloaded_files += 1
-        else:
-            # Fallback to paginated API v1
-            next_url: str | None = f"{api_base}/servers?protocol=openvpn&status=online&per_page={per_page}"
-            pages_fetched = 0
-            while next_url and pages_fetched < max_pages:
-                res = http.get(next_url, headers=auth_headers, check_robots=False)
-                if res.status_code == 401:
-                    report.status = "requires_api_key"
-                    report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
-                    report.finished_at = utc_now_iso()
-                    return artifacts, report
-                if res.status_code != 200:
-                    break
-                payload = json.loads(res.content.decode("utf-8", errors="ignore"))
-                rows.extend(payload.get("data", []))
-                pages_fetched += 1
-                next_url = payload.get("links", {}).get("next")
+        # 1. Prefer the authenticated paginated API because it can expose
+        # per-record config_download_url fields. The bulk export is metadata-only
+        # on some plans and is retained as a fallback for catalog metadata.
+        next_url: str | None = f"{api_base}/servers?protocol=openvpn&status=online&per_page={per_page}"
+        pages_fetched = 0
+        while next_url and pages_fetched < max_pages:
+            res = http.get(next_url, headers=auth_headers, check_robots=False)
+            if res.status_code == 401:
+                report.status = "requires_api_key"
+                report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
+                report.finished_at = utc_now_iso()
+                return artifacts, report
+            if res.status_code != 200:
+                break
+            payload = json.loads(res.content.decode("utf-8", errors="ignore"))
+            page_rows = payload.get("data", [])
+            if isinstance(page_rows, list):
+                rows.extend(row for row in page_rows if isinstance(row, dict))
+            pages_fetched += 1
+            next_url = payload.get("links", {}).get("next")
+
+        # Fall back to the bulk snapshot only when the authenticated API list
+        # returned no records. The snapshot may not include direct config URLs.
+        if not rows:
+            exp_res = http.get(export_url, headers=auth_headers, check_robots=False)
+            if exp_res.status_code == 401:
+                report.status = "requires_api_key"
+                report.message = f"PublicVPNList API returned HTTP 401 (missing or expired {env_var})."
+                report.finished_at = utc_now_iso()
+                return artifacts, report
+            if exp_res.status_code == 200:
+                payload = json.loads(exp_res.content.decode("utf-8", errors="ignore"))
+                export_rows = payload.get("records") or payload.get("data") or []
+                if isinstance(export_rows, list):
+                    rows = [row for row in export_rows if isinstance(row, dict)]
+                report.downloaded_files += 1
 
         # Index verified PublicVPNList rows by (ip, port, proto) and config_sha256
         by_endpoint: Dict[Tuple[str, int, str], Dict[str, Any]] = {}
