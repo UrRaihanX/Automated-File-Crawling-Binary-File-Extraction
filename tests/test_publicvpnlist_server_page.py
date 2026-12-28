@@ -39,7 +39,7 @@ def response(url, status, body, content_type="text/plain"):
         url=url,
         status_code=status,
         content=body if isinstance(body, bytes) else body.encode(),
-        headers={"content-type": content_type},
+        headers={"Content-Type": content_type},
     )
 
 
