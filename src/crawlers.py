@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 from .ai_extractor import FreeAIExtractor
 from .extractor import BinaryFileExtractor, extract_candidate_links
+from .ipspeed import extract_ipspeed_entries
 from .http_client import AntiBotChallengeError, CompliantHttpClient, RobotsDisallowedError
 from .models import ExtractedArtifact, SourceRunReport, utc_now_iso
 
@@ -264,6 +266,102 @@ def crawl_publicvpnlist_api(
         report.status = "error"
         report.message = str(exc)
 
+    report.finished_at = utc_now_iso()
+    return artifacts, report
+
+
+
+def crawl_ipspeed(
+    cfg: Dict[str, Any],
+    http: CompliantHttpClient,
+    extractor: BinaryFileExtractor,
+    claimed_paths: Set[Path],
+) -> Tuple[List[ExtractedArtifact], SourceRunReport]:
+    """Collect direct IPSpeed .ovpn links from its public HTML table.
+
+    Uses ordinary HTTP requests only. Cloudflare/CAPTCHA challenges are recorded
+    and never bypassed. IPSpeed's stated 1-file/10-second ceiling is respected
+    with an 11-second gap between successive config downloads.
+    """
+    name = cfg["name"]
+    page_url = cfg.get("url", "https://ipspeed.info/freevpn_openvpn.php")
+    interval = max(11.0, float(cfg.get("download_interval_seconds", 11)))
+    local_dir = Path(cfg.get("local_inbox_dir", f"inbox/{name}"))
+    artifacts, local_files = _ingest_local_dir(local_dir, name, extractor, claimed_paths)
+    report = SourceRunReport(source=name, source_type=cfg["type"], status="ok", message="")
+    report.downloaded_files = local_files
+    report.details["download_interval_seconds"] = interval
+    report.details["remote_page"] = page_url
+
+    try:
+        page = http.get(page_url, check_robots=True)
+        if page.status_code != 200:
+            report.status = "blocked_by_challenge" if page.status_code in (403, 429, 503) else "error"
+            report.message = f"IPSpeed listing returned HTTP {page.status_code}; no challenge bypass attempted."
+            report.extracted_candidates = len(artifacts)
+            report.finished_at = utc_now_iso()
+            return artifacts, report
+
+        html = page.content.decode("utf-8", errors="replace")
+        entries = extract_ipspeed_entries(html, page_url)
+        report.discovered_links = len(entries)
+        max_downloads = max(0, int(cfg.get("max_downloads", 100)))
+        entries = entries[:max_downloads]
+
+        for index, entry in enumerate(entries):
+            if index:
+                time.sleep(interval)
+            try:
+                response = http.get(entry["url"], check_robots=True)
+                if response.status_code != 200:
+                    report.details.setdefault("download_errors", []).append(
+                        {"url": entry["url"], "status": response.status_code}
+                    )
+                    continue
+                filename = Path(urlparse(entry["url"]).path).name or "ipspeed.ovpn"
+                found = extractor.extract_bytes(
+                    data=response.content,
+                    filename=filename,
+                    source_name=name,
+                    origin=entry["url"],
+                    metadata={
+                        "country": entry.get("country"),
+                        "ip_from_listing": entry.get("ip"),
+                        "provider": "IPSpeed",
+                    },
+                )
+                report.downloaded_files += 1
+                artifacts.extend(found)
+            except (AntiBotChallengeError, RobotsDisallowedError) as exc:
+                report.details["download_blocked"] = str(exc)
+                break
+            except Exception as exc:
+                report.details.setdefault("download_errors", []).append(
+                    {"url": entry["url"], "error": str(exc)}
+                )
+
+        report.extracted_candidates = len(artifacts)
+        if report.details.get("download_blocked"):
+            report.status = "partial" if artifacts else "blocked_by_challenge"
+            report.message = f"IPSpeed download stopped by access/rate-limit control: {report.details['download_blocked']}"
+        else:
+            report.status = "ok" if artifacts else "empty"
+            report.message = (
+                f"Parsed {report.discovered_links} direct .ovpn link(s), downloaded "
+                f"{report.downloaded_files - local_files} remote file(s), and extracted "
+                f"{len(artifacts)} candidate(s) total."
+            )
+    except AntiBotChallengeError as exc:
+        report.status = "partial" if artifacts else "blocked_by_challenge"
+        report.message = f"{exc}. No challenge bypass attempted; local snapshots were still processed."
+    except RobotsDisallowedError as exc:
+        report.status = "partial" if artifacts else "disallowed_by_policy"
+        report.message = str(exc)
+    except Exception as exc:
+        report.status = "partial" if artifacts else "error"
+        report.message = str(exc)
+
+    report.extracted_candidates = len(artifacts)
     report.finished_at = utc_now_iso()
     return artifacts, report
 

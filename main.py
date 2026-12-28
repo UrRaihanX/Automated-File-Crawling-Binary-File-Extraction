@@ -14,6 +14,7 @@ import yaml
 from src.ai_extractor import FreeAIExtractor
 from src.bundler import write_single_file_bundle
 from src.crawlers import (
+    crawl_ipspeed,
     crawl_local_inbox,
     crawl_local_snapshot_only,
     crawl_publicvpnlist_api,
@@ -77,7 +78,9 @@ def run_pipeline(
             continue
 
         src_type = src.get("type", "")
-        if src_type == "publicvpnlist_api":
+        if src_type == "ipspeed":
+            artifacts, report = crawl_ipspeed(src, http, extractor, claimed_paths)
+        elif src_type == "publicvpnlist_api":
             artifacts, report = crawl_publicvpnlist_api(src, http, extractor, claimed_paths)
         elif src_type == "web_ovpn":
             artifacts, report = crawl_web_ovpn(src, http, extractor, ai, claimed_paths)
