@@ -122,6 +122,8 @@ def run_pipeline(
     single_file_path = Path(out_cfg.get("single_file", "output/collected_ovpn.json"))
     report_file_path = Path(out_cfg.get("report_file", "output/crawl_report.json"))
     text_bundle_path = Path(out_cfg.get("text_bundle", "output/collected_ovpn.bundle.txt"))
+    profiles_dir = Path(out_cfg.get("profiles_dir", "output/ovpn_files"))
+    write_individual_profiles = bool(out_cfg.get("write_individual_profiles", True))
     write_text_bundle = (
         write_text_bundle_override
         if write_text_bundle_override is not None
@@ -136,6 +138,8 @@ def run_pipeline(
         ai_provider_used=ai.provider,
         write_text_bundle=write_text_bundle,
         text_bundle_path=text_bundle_path,
+        write_individual_profiles=write_individual_profiles,
+        profiles_dir=profiles_dir,
     )
     return summary
 
