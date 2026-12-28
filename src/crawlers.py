@@ -304,7 +304,7 @@ def crawl_publicvpnlist_api(
         report.details["server_page_live_probe"] = page_probe
         report.details["protected_download_flow"] = {
             "server_pages_available": len(protected_page_rows),
-            "automated_page_requests": 0,
+            "automated_page_requests": 1 if page_probe.get("attempted") else 0,
             "automated_token_requests": 0,
             "manual_download_required": bool(protected_page_rows),
             "reason": (
