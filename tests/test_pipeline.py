@@ -12,7 +12,7 @@ from pathlib import Path
 
 from src.ai_extractor import FreeAIExtractor
 from src.bundler import deduplicate_records, write_single_file_bundle
-from src.crawlers import _publicvpnlist_download_allowed
+from src.crawlers import _publicvpnlist_download_allowed, _publicvpnlist_download_url
 from src.extractor import BinaryFileExtractor, detect_magic_type, extract_candidate_links
 from src.models import ExtractedArtifact, SourceRunReport
 from src.ovpn_validator import artifact_to_record, sanitize_and_parse_ovpn
@@ -188,3 +188,11 @@ def test_publicvpnlist_download_url_requires_https_and_trusted_host():
     assert not _publicvpnlist_download_allowed(
         "javascript:alert(1)", trusted
     )
+
+def test_publicvpnlist_supports_short_lived_temporary_ovpn_url():
+    temporary = "https://publicvpnlist.com/download/temp-signed-token"
+    assert _publicvpnlist_download_url({"temporary_ovpn_url": temporary}) == temporary
+    assert _publicvpnlist_download_url({"config_download_url": temporary}) == temporary
+    assert _publicvpnlist_download_url({"download_page_url": temporary}) is None
+    assert _publicvpnlist_download_url({"temporary_ovpn_url": None}) is None
+
