@@ -67,7 +67,7 @@ sources:
 
   - name: ipspeed_github_mirror
     type: ipspeed_github_mirror
-    enabled: true
+    enabled: false
     tree_api_url: "https://api.github.com/repos/gr33n37/ovpn/git/trees/main?recursive=1"
     raw_base_url: "https://raw.githubusercontent.com/gr33n37/ovpn/main/"
     path_prefix: "[IPSPEED] "
