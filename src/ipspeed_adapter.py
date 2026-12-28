@@ -239,3 +239,157 @@ def crawl_ipspeed(
     report.extracted_candidates = len(artifacts)
     report.finished_at = utc_now_iso()
     return artifacts, report
+
+
+def crawl_ipspeed_github_mirror(
+    cfg: dict[str, Any],
+    http: CompliantHttpClient,
+    extractor: BinaryFileExtractor,
+) -> tuple[list[ExtractedArtifact], SourceRunReport]:
+    """Download IPSpeed-attributed .ovpn snapshots from a public GitHub mirror.
+
+    This is explicitly a third-party snapshot fallback, not a live IPSpeed endpoint.
+    Only files under the repository's [IPSPEED] directories are accepted.
+    """
+    import json
+    from urllib.parse import quote
+
+    name = cfg.get("name", "ipspeed_github_mirror")
+    api_url = cfg.get(
+        "tree_api_url",
+        "https://api.github.com/repos/gr33n37/ovpn/git/trees/main?recursive=1",
+    )
+    raw_base = cfg.get(
+        "raw_base_url",
+        "https://raw.githubusercontent.com/gr33n37/ovpn/main/",
+    )
+    path_prefix = cfg.get("path_prefix", "[IPSPEED]/")
+    max_downloads = max(0, int(cfg.get("max_downloads", 400)))
+    interval = max(1.0, float(cfg.get("download_interval_seconds", 1.1)))
+    report = SourceRunReport(
+        source=name,
+        source_type="ipspeed_github_mirror",
+        status="ok",
+        message="",
+    )
+    artifacts: list[ExtractedArtifact] = []
+    report.details.update({
+        "mirror_repository": "gr33n37/ovpn",
+        "upstream_attribution": "IPSpeed",
+        "snapshot_not_live": True,
+        "path_prefix": path_prefix,
+        "download_interval_seconds": interval,
+        "challenge_bypass": False,
+    })
+
+    try:
+        tree_response = http.get(api_url, check_robots=True)
+        if tree_response.status_code != 200:
+            report.status = "error"
+            report.message = f"GitHub mirror tree API returned HTTP {tree_response.status_code}."
+            report.finished_at = utc_now_iso()
+            return artifacts, report
+
+        tree_data = json.loads(tree_response.content.decode("utf-8", errors="replace"))
+        tree_items = tree_data.get("tree", [])
+        paths = sorted({
+            item.get("path", "")
+            for item in tree_items
+            if item.get("type") == "blob"
+            and item.get("path", "").startswith(path_prefix)
+            and item.get("path", "").lower().endswith(".ovpn")
+        })
+        report.discovered_links = len(paths)
+        report.details["skipped_over_limit"] = max(0, len(paths) - max_downloads)
+
+        previous_download = 0.0
+        for path in paths[:max_downloads]:
+            if previous_download:
+                elapsed = time.monotonic() - previous_download
+                if elapsed < interval:
+                    time.sleep(interval - elapsed)
+
+            encoded_path = quote(path, safe="/")
+            file_url = urljoin(raw_base, encoded_path)
+            parsed_file = urlparse(file_url)
+            if (
+                parsed_file.scheme != "https"
+                or parsed_file.hostname != "raw.githubusercontent.com"
+                or parsed_file.username
+                or parsed_file.password
+            ):
+                report.details.setdefault("rejected_urls", 0)
+                report.details["rejected_urls"] += 1
+                continue
+
+            try:
+                response = http.get(file_url, check_robots=True)
+                previous_download = time.monotonic()
+                if response.status_code != 200:
+                    report.details.setdefault("download_errors", []).append({
+                        "path": path,
+                        "status": response.status_code,
+                    })
+                    continue
+
+                final_url = urlparse(response.url)
+                if final_url.scheme != "https" or final_url.hostname != "raw.githubusercontent.com":
+                    report.details.setdefault("download_errors", []).append({
+                        "path": path,
+                        "reason": "redirect_outside_raw_github",
+                    })
+                    continue
+
+                found = extractor.extract_bytes(
+                    data=response.content,
+                    filename=Path(path).name,
+                    source_name=name,
+                    origin=file_url,
+                    metadata={
+                        "provider": "IPSpeed",
+                        "mirror_repository": "gr33n37/ovpn",
+                        "mirror_path": path,
+                        "mirror_snapshot": True,
+                        "live_from_provider": False,
+                    },
+                )
+                if found:
+                    artifacts.extend(found)
+                    report.downloaded_files += 1
+                    report.extracted_candidates += len(found)
+                else:
+                    report.details.setdefault("invalid_profiles", 0)
+                    report.details["invalid_profiles"] += 1
+
+            except (AntiBotChallengeError, RobotsDisallowedError) as exc:
+                report.details["remote_stop_reason"] = {
+                    "status_code": getattr(exc, "status_code", None),
+                    "reason": getattr(exc, "reason", type(exc).__name__),
+                }
+                break
+            except Exception as exc:
+                report.details.setdefault("download_errors", []).append({
+                    "path": path,
+                    "error": type(exc).__name__,
+                })
+
+        if report.details.get("remote_stop_reason"):
+            report.status = "partial" if artifacts else "blocked_by_challenge"
+            report.message = "GitHub mirror download stopped by an access-control response."
+        else:
+            report.status = "ok" if artifacts else "empty"
+            report.message = (
+                f"Found {report.discovered_links} IPSpeed-attributed mirror files; "
+                f"downloaded {report.downloaded_files}; extracted {len(artifacts)} profile(s). "
+                "These are mirror snapshots, not live IPSpeed downloads."
+            )
+
+    except (AntiBotChallengeError, RobotsDisallowedError) as exc:
+        report.status = "blocked_by_challenge" if isinstance(exc, AntiBotChallengeError) else "disallowed_by_policy"
+        report.message = str(exc)
+    except Exception as exc:
+        report.status = "error"
+        report.message = f"IPSpeed mirror collection failed: {type(exc).__name__}: {str(exc)[:200]}"
+
+    report.finished_at = utc_now_iso()
+    return artifacts, report
