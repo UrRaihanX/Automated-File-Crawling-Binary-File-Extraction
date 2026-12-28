@@ -12,6 +12,7 @@ from pathlib import Path
 
 from src.ai_extractor import FreeAIExtractor
 from src.bundler import deduplicate_records, write_single_file_bundle
+from src.crawlers import _publicvpnlist_download_allowed
 from src.extractor import BinaryFileExtractor, detect_magic_type, extract_candidate_links
 from src.models import ExtractedArtifact, SourceRunReport
 from src.ovpn_validator import artifact_to_record, sanitize_and_parse_ovpn
@@ -167,3 +168,23 @@ def test_free_ai_extractor_offline_fallback():
     assert ai.enabled is False
     assert ai.discover_ovpn_links("<a href='/a.ovpn'>a</a>", "https://example.com") == []
     assert ai.infer_country_from_context("jp_server.ovpn", "# Japan") == {"country": None, "country_code": None}
+
+
+
+def test_publicvpnlist_download_url_requires_https_and_trusted_host():
+    trusted = {"publicvpnlist.com", "www.publicvpnlist.com"}
+    assert _publicvpnlist_download_allowed(
+        "https://publicvpnlist.com/api/v1/configs/123/download", trusted
+    )
+    assert _publicvpnlist_download_allowed(
+        "https://www.publicvpnlist.com/download/one-time-token", trusted
+    )
+    assert not _publicvpnlist_download_allowed(
+        "http://publicvpnlist.com/config.ovpn", trusted
+    )
+    assert not _publicvpnlist_download_allowed(
+        "https://evil.example/config.ovpn", trusted
+    )
+    assert not _publicvpnlist_download_allowed(
+        "javascript:alert(1)", trusted
+    )
