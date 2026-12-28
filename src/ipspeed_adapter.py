@@ -1,0 +1,235 @@
+"""IPSpeed adapter integrated with the shared compliant crawler pipeline.
+
+Only public, directly linked IPSpeed-hosted .ovpn files are considered.
+Cloudflare/CAPTCHA challenges and access-denied responses stop remote collection.
+"""
+from __future__ import annotations
+
+import ipaddress
+import re
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import urljoin, urlparse
+
+from bs4 import BeautifulSoup
+
+from .extractor import BinaryFileExtractor
+from .http_client import AntiBotChallengeError, CompliantHttpClient, RobotsDisallowedError
+from .models import ExtractedArtifact, SourceRunReport, utc_now_iso
+
+_IP_RE = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])")
+
+
+def _header(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
+
+
+def _ip(value: str) -> str | None:
+    match = _IP_RE.search(value)
+    if not match:
+        return None
+    try:
+        return str(ipaddress.ip_address(match.group(0)))
+    except ValueError:
+        return None
+
+
+def extract_ipspeed_entries(html: str, page_url: str) -> list[dict[str, Any]]:
+    """Extract unique direct .ovpn links from table rows on the supplied page."""
+    page_host = (urlparse(page_url).hostname or "").lower()
+    if urlparse(page_url).scheme != "https" or not page_host:
+        return []
+
+    soup = BeautifulSoup(html, "lxml")
+    entries: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for table in soup.find_all("table"):
+        for row in table.find_all("tr"):
+            cells = row.find_all(["td", "th"])
+            if not cells:
+                continue
+
+            headers = [_header(cell.get_text(" ", strip=True)) for cell in table.find_all("th")]
+            texts = [cell.get_text(" ", strip=True) for cell in cells]
+            country_idx = next((i for i, h in enumerate(headers) if "country" in h or "location" in h), None)
+            ip_idx = next((i for i, h in enumerate(headers) if h == "ip" or "ip address" in h), None)
+
+            link_url = None
+            for anchor in row.find_all("a", href=True):
+                candidate = urljoin(page_url, anchor["href"].strip())
+                parsed = urlparse(candidate)
+                if (
+                    parsed.scheme == "https"
+                    and (parsed.hostname or "").lower() == page_host
+                    and parsed.path.lower().endswith(".ovpn")
+                    and not parsed.username
+                    and not parsed.password
+                ):
+                    link_url = candidate
+                    break
+
+            if not link_url or link_url in seen:
+                continue
+
+            country = texts[country_idx] if country_idx is not None and country_idx < len(texts) else None
+            ip_value = _ip(texts[ip_idx]) if ip_idx is not None and ip_idx < len(texts) else None
+            if not ip_value:
+                ip_value = next((value for text in texts if (value := _ip(text))), None)
+            if not country:
+                for cell in cells:
+                    image = cell.find("img")
+                    if image and (image.get("alt") or image.get("title")):
+                        country = image.get("alt") or image.get("title")
+                        break
+
+            seen.add(link_url)
+            entries.append({"country": country.strip() if country else None, "ip": ip_value, "url": link_url})
+
+    return entries
+
+
+def _ingest_local_snapshots(
+    directory: Path,
+    source: str,
+    extractor: BinaryFileExtractor,
+    claimed_paths: set[Path],
+) -> tuple[list[ExtractedArtifact], int]:
+    artifacts: list[ExtractedArtifact] = []
+    scanned = 0
+    if not directory.is_dir():
+        return artifacts, scanned
+
+    for path in sorted(directory.rglob("*")):
+        if not path.is_file() or path.name.startswith("."):
+            continue
+        resolved = path.resolve()
+        if resolved in claimed_paths:
+            continue
+        claimed_paths.add(resolved)
+        scanned += 1
+        try:
+            artifacts.extend(extractor.extract_file(path, source_name=source))
+        except (OSError, ValueError):
+            continue
+    return artifacts, scanned
+
+
+def crawl_ipspeed(
+    cfg: dict[str, Any],
+    http: CompliantHttpClient,
+    extractor: BinaryFileExtractor,
+    claimed_paths: set[Path],
+) -> tuple[list[ExtractedArtifact], SourceRunReport]:
+    """Fetch IPSpeed's public listing and explicitly linked configs with strict pacing."""
+    name = cfg.get("name", "ipspeed")
+    page_url = cfg.get("url", "https://ipspeed.info/freevpn_openvpn.php")
+    interval = max(11.0, float(cfg.get("download_interval_seconds", 11)))
+    max_downloads = max(0, int(cfg.get("max_downloads", 50)))
+    local_dir = Path(cfg.get("local_inbox_dir", f"inbox/{name}"))
+
+    report = SourceRunReport(source=name, source_type="ipspeed", status="ok", message="")
+    artifacts, local_files = _ingest_local_snapshots(local_dir, name, extractor, claimed_paths)
+    report.downloaded_files = local_files
+    report.details.update({
+        "listing_url": page_url,
+        "download_interval_seconds": interval,
+        "local_snapshot_files": local_files,
+        "challenge_bypass": False,
+    })
+
+    try:
+        page = http.get(page_url, check_robots=True)
+        if page.status_code == 403:
+            report.status = "blocked_by_challenge"
+            report.message = "IPSpeed returned HTTP 403. Remote collection stopped; no challenge bypass attempted."
+        elif page.status_code != 200:
+            report.status = "error"
+            report.message = f"IPSpeed listing returned HTTP {page.status_code}."
+        else:
+            html = page.content.decode("utf-8", errors="replace")
+            entries = extract_ipspeed_entries(html, page.url)
+            report.discovered_links = len(entries)
+            report.details["download_limit"] = max_downloads
+            report.details["skipped_over_limit"] = max(0, len(entries) - max_downloads)
+
+            previous_download = 0.0
+            for entry in entries[:max_downloads]:
+                elapsed = time.monotonic() - previous_download if previous_download else interval
+                if previous_download and elapsed < interval:
+                    time.sleep(interval - elapsed)
+
+                try:
+                    response = http.get(entry["url"], check_robots=True)
+                    previous_download = time.monotonic()
+                    if response.status_code == 403:
+                        report.details["access_blocked"] = "HTTP 403"
+                        break
+                    if response.status_code != 200:
+                        report.details.setdefault("download_errors", []).append({
+                            "status": response.status_code,
+                            "url_host": urlparse(entry["url"]).hostname,
+                        })
+                        continue
+
+                    final = urlparse(response.url)
+                    if final.scheme != "https" or final.hostname != urlparse(page_url).hostname:
+                        report.details.setdefault("download_errors", []).append({
+                            "reason": "redirect_outside_allowed_origin",
+                            "url_host": final.hostname,
+                        })
+                        continue
+
+                    filename = Path(final.path).name or "ipspeed.ovpn"
+                    found = extractor.extract_bytes(
+                        data=response.content,
+                        filename=filename,
+                        source_name=name,
+                        origin=page_url,
+                        metadata={
+                            "country": entry.get("country"),
+                            "ip_from_listing": entry.get("ip"),
+                            "provider": "IPSpeed",
+                        },
+                    )
+                    if found:
+                        artifacts.extend(found)
+                        report.downloaded_files += 1
+                    else:
+                        report.details.setdefault("invalid_downloads", 0)
+                        report.details["invalid_downloads"] += 1
+
+                except (AntiBotChallengeError, RobotsDisallowedError) as exc:
+                    report.details["remote_stop_reason"] = str(exc)
+                    break
+                except Exception as exc:
+                    report.details.setdefault("download_errors", []).append({
+                        "error": type(exc).__name__,
+                        "message": str(exc)[:240],
+                    })
+
+            if report.details.get("remote_stop_reason") or report.details.get("access_blocked"):
+                report.status = "partial" if artifacts else "blocked_by_challenge"
+                report.message = "IPSpeed remote downloads stopped by an access-control or rate-limit response."
+            else:
+                report.status = "ok" if artifacts else "empty"
+                report.message = (
+                    f"Discovered {report.discovered_links} direct links; "
+                    f"downloaded {report.downloaded_files - local_files} remote file(s); "
+                    f"extracted {len(artifacts)} candidate(s)."
+                )
+
+    except AntiBotChallengeError as exc:
+        report.status = "partial" if artifacts else "blocked_by_challenge"
+        report.message = f"{exc}. Local snapshots were still processed; no challenge bypass attempted."
+    except RobotsDisallowedError as exc:
+        report.status = "partial" if artifacts else "disallowed_by_policy"
+        report.message = str(exc)
+    except Exception as exc:
+        report.status = "partial" if artifacts else "error"
+        report.message = f"IPSpeed collection failed: {type(exc).__name__}: {str(exc)[:240]}"
+
+    report.extracted_candidates = len(artifacts)
+    report.finished_at = utc_now_iso()
+    return artifacts, report
