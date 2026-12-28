@@ -60,10 +60,16 @@ def extract_ipspeed_entries(html: str, page_url: str) -> list[dict[str, Any]]:
             for anchor in row.find_all("a", href=True):
                 candidate = urljoin(page_url, anchor["href"].strip())
                 parsed = urlparse(candidate)
+                link_label = anchor.get_text(" ", strip=True).lower()
+                download_hint = (
+                    parsed.path.lower().endswith(".ovpn")
+                    or ".ovpn" in link_label
+                    or bool(anchor.get("download"))
+                )
                 if (
                     parsed.scheme == "https"
                     and (parsed.hostname or "").lower() == page_host
-                    and parsed.path.lower().endswith(".ovpn")
+                    and download_hint
                     and not parsed.username
                     and not parsed.password
                 ):
@@ -173,24 +179,75 @@ def crawl_ipspeed(
                         })
                         continue
 
+                    # Some IPSpeed rows point to an IPSpeed server/detail page rather
+                    # than the final .ovpn payload. Resolve only download links on
+                    # the same IPSpeed origin; never follow third-party hosts.
                     final = urlparse(response.url)
-                    if final.scheme != "https" or final.hostname != urlparse(page_url).hostname:
+                    allowed_host = (urlparse(page_url).hostname or "").lower()
+                    if final.scheme != "https" or (final.hostname or "").lower() != allowed_host:
                         report.details.setdefault("download_errors", []).append({
                             "reason": "redirect_outside_allowed_origin",
                             "url_host": final.hostname,
                         })
                         continue
 
+                    payload = response
+                    content_type = response.headers.get("content-type", "").lower()
+                    looks_html = "html" in content_type or response.content[:256].lstrip().lower().startswith((b"<!doctype html", b"<html"))
+                    if looks_html:
+                        detail_soup = BeautifulSoup(response.content.decode("utf-8", errors="replace"), "lxml")
+                        detail_link = None
+                        for anchor in detail_soup.find_all("a", href=True):
+                            candidate = urljoin(response.url, anchor["href"].strip())
+                            parsed_candidate = urlparse(candidate)
+                            label = anchor.get_text(" ", strip=True).lower()
+                            hint = (
+                                parsed_candidate.path.lower().endswith(".ovpn")
+                                or ".ovpn" in label
+                                or bool(anchor.get("download"))
+                                or "download" in label
+                            )
+                            if (
+                                parsed_candidate.scheme == "https"
+                                and (parsed_candidate.hostname or "").lower() == allowed_host
+                                and hint
+                                and not parsed_candidate.username
+                                and not parsed_candidate.password
+                            ):
+                                detail_link = candidate
+                                break
+                        if not detail_link:
+                            report.details.setdefault("detail_pages_without_direct_config", 0)
+                            report.details["detail_pages_without_direct_config"] += 1
+                            continue
+                        payload = http.get(detail_link, check_robots=True)
+                        if payload.status_code != 200:
+                            report.details.setdefault("download_errors", []).append({
+                                "status": payload.status_code,
+                                "url_host": urlparse(detail_link).hostname,
+                            })
+                            continue
+                        final = urlparse(payload.url)
+                        if final.scheme != "https" or (final.hostname or "").lower() != allowed_host:
+                            report.details.setdefault("download_errors", []).append({
+                                "reason": "config_redirect_outside_allowed_origin",
+                                "url_host": final.hostname,
+                            })
+                            continue
+
                     filename = Path(final.path).name or "ipspeed.ovpn"
                     found = extractor.extract_bytes(
-                        data=response.content,
-                        filename=filename,
+                        data=payload.content,
+                        filename=filename if filename.lower().endswith(".ovpn") else "ipspeed.ovpn",
                         source_name=name,
-                        origin=page_url,
+                        origin=payload.url,
                         metadata={
                             "country": entry.get("country"),
                             "ip_from_listing": entry.get("ip"),
                             "provider": "IPSpeed",
+                            "listing_url": page_url,
+                            "server_page_url": entry["url"],
+                            "direct_download_url": payload.url,
                         },
                     )
                     if found:
