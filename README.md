@@ -30,7 +30,7 @@ This crawler strictly respects `robots.txt`, rate limits, and site access contro
 | Source | Access Method | Notes |
 |---|---|---|
 | **PublicVPNList** (`publicvpnlist.com`) | Official REST API v1 (`PUBLICVPNLIST_API_KEY`) + `inbox/publicvpnlist/` | PublicVPNList provides an official API (`/api/v1/servers?protocol=openvpn`). Obtain a free 24-hour or permanent API key at [publicvpnlist.com/api/protocols/openvpn/](https://publicvpnlist.com/api/protocols/openvpn/) and set `PUBLICVPNLIST_API_KEY`. |
-| **IPSpeed** (`ipspeed.info`) | Compliant HTTP + `inbox/ipspeed/` | Currently protected by a Cloudflare anti-bot challenge (`HTTP 403 / cf-mitigated: challenge`). The crawler cleanly detects and logs the challenge without bypassing it. You can drop browser-saved `.ovpn`, `.zip`, `.html`, or `.har` files into `inbox/ipspeed/` for automatic extraction. |
+| **IPSpeed** (`ipspeed.info`) | Dedicated HTML-table adapter + optional local browser inspection | Accepts only direct HTTPS `.ovpn` links hosted on IPSpeed itself, applies an 11-second minimum download gap, validates through the shared extractor/validator, and stops on 403/Cloudflare challenges. Browser-saved `.ovpn`, `.zip`, `.html`, or `.har` files in `inbox/ipspeed/` are still ingested. |
 | **HuntVPN** (`huntvpn.dev`) | Local snapshot ingestion (`inbox/huntvpn/`) | HuntVPN explicitly states on its homepage that automated scraping is prohibited and disallows `/api/` in `robots.txt`. Automated crawling is intentionally disabled; place any personally downloaded configs/archives in `inbox/huntvpn/` to bundle them. |
 | **VPNGate Public** (`vpngate.net`) | Official public CSV API (Base64 `.ovpn`) | Open academic feed with Base64-encoded `.ovpn` configs — works out-of-the-box with no CAPTCHA or API key. |
 | **Local Inbox** (`inbox/`) | Recursive binary/archive extraction | Drop any `.ovpn`, `.zip`, `.tar.gz`, `.gz`, `.bz2`, `.xz`, `.har`, `.html`, `.json`, or `.csv` files here. |
@@ -65,3 +65,38 @@ Add optional repository secrets under **Settings → Secrets and variables → A
 ```bash
 pytest -v
 ```
+
+## IPSpeed adapter
+
+The IPSpeed source uses its own adapter (`src/ipspeed_adapter.py`) while reusing the
+shared `CompliantHttpClient`, binary extractor, validator, deduplication, and reporting
+pipeline. It only follows direct HTTPS `.ovpn` links on the configured IPSpeed host.
+The download interval is clamped to at least 11 seconds. A 403, 429, Cloudflare
+challenge, or robots.txt denial stops the affected remote operation; no UC/stealth
+mode, CAPTCHA solver, fingerprint spoofing, proxy rotation, or challenge bypass is used.
+
+Run only IPSpeed:
+
+```bash
+python main.py --sources ipspeed --ai-provider none
+```
+
+### Optional local browser inspection
+
+SeleniumBase is optional and is not installed in GitHub Actions crawler jobs. It opens
+a normal visible Chrome browser for manual inspection and saves the page HTML only if
+the page is not showing a challenge. It does not auto-solve or bypass challenges.
+
+```bash
+pip install -r requirements-browser.txt
+python scripts/inspect_ipspeed.py --wait-for-user
+```
+
+To inspect without a visible window:
+
+```bash
+python scripts/inspect_ipspeed.py --headless
+```
+
+If the site continues to show a challenge, the script reports
+`challenge_required` and does not save the challenge page as crawl input.
