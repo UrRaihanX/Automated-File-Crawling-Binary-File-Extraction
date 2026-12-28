@@ -283,7 +283,7 @@ def crawl_publicvpnlist_api(
                 probe_text = probe_res.content.decode("utf-8", errors="ignore")
                 probe_profile = sanitize_and_parse_ovpn(probe_text, strip_dangerous=True)
                 probe_json: Dict[str, Any] = {}
-                if "json" in probe_content_type.lower():
+                if "json" in probe_content_type.lower() or probe_text.lstrip().startswith(("{", "[")):
                     try:
                         parsed_probe = json.loads(probe_text)
                         if isinstance(parsed_probe, dict):
