@@ -3,7 +3,7 @@ name: IPSpeed Adapter Tests
 on:
   push:
     branches:
-      - feat/ipspeed-modular-integration
+      - main
     paths:
       - "src/**"
       - "tests/**"
@@ -20,12 +20,19 @@ on:
       - "main.py"
       - "sources.yaml"
       - "requirements*.txt"
+  workflow_dispatch:
+    inputs:
+      run_live:
+        description: "Run one live IPSpeed listing + first direct .ovpn download smoke test"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  test:
+  tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,3 +50,32 @@ jobs:
         run: |
           python main.py --help
           python -c "import yaml; cfg=yaml.safe_load(open('sources.yaml')); assert any(s.get('name') == 'ipspeed' and s.get('type') == 'ipspeed' for s in cfg['sources'])"
+
+  live-smoke:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_live }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Test live IPSpeed listing and first config
+        id: live
+        continue-on-error: true
+        run: |
+          set +e
+          python scripts/ipspeed_live_smoke.py | tee ipspeed-live-report.json
+          echo "exit_code=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+      - name: Upload live test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipspeed-live-smoke-report
+          path: ipspeed-live-report.json
+      - name: Fail if live download did not validate
+        if: steps.live.outputs.exit_code != '0'
+        run: exit 1
