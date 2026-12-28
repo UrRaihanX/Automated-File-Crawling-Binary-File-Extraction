@@ -6,6 +6,8 @@ output:
   text_bundle: output/collected_ovpn.bundle.txt
   report_file: output/crawl_report.json
   write_text_bundle: false
+  profiles_dir: output/ovpn_files
+  write_individual_profiles: true
 
 crawler:
   user_agent: "OneVPN-OVPN-Crawler/1.0 (+https://github.com/UrRaihanX/Automated-File-Crawling-Binary-File-Extraction)"
