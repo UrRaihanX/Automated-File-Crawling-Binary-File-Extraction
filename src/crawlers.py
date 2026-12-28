@@ -261,12 +261,16 @@ def crawl_publicvpnlist_api(
             "failed": 0,
         }
         known_download_urls = {url for url, _ in direct_downloads}
-        for row in rows:
-            if _publicvpnlist_download_url(row):
-                continue
+        fallback_rows = [
+            row for row in rows
+            if not _publicvpnlist_download_url(row)
+            and isinstance(row.get("server_page_url"), str)
+            and row.get("server_page_url", "").startswith("https://")
+        ]
+        max_page_fallbacks = max(0, int(cfg.get("max_server_page_fallbacks", 25)))
+        page_stats["skipped_limit"] = max(0, len(fallback_rows) - max_page_fallbacks)
+        for row in fallback_rows[:max_page_fallbacks]:
             page_url = row.get("server_page_url")
-            if not isinstance(page_url, str) or not page_url.startswith("https://"):
-                continue
             if not _publicvpnlist_download_allowed(page_url, allowed_download_hosts):
                 continue
             page_stats["attempted"] += 1
