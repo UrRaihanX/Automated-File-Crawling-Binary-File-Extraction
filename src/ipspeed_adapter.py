@@ -82,7 +82,7 @@ def extract_ipspeed_entries(html: str, page_url: str) -> list[dict[str, Any]]:
             country = texts[country_idx] if country_idx is not None and country_idx < len(texts) else None
             ip_value = _ip(texts[ip_idx]) if ip_idx is not None and ip_idx < len(texts) else None
             if not ip_value:
-                ip_value = next((value for text in texts if (value := _ip(text))), None)
+                ip_value = next((value for text in texts if (value := _ip(re.sub(r"\\.ovpn$", "", text, flags=re.IGNORECASE)))), None)
             if not country:
                 for cell in cells:
                     image = cell.find("img")
