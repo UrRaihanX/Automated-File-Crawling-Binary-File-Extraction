@@ -20,8 +20,9 @@ A modular, compliant **Automated File Crawling & Binary File Extraction** pipeli
   - Strips dangerous client-side code-execution directives (`script-security`, `up`, `down`, `route-up`, `plugin`, `tls-verify`, etc.).
 - **Single-File Output (`src/bundler.py`)**
   - Deduplicates profiles across all sources by `(remote_host, port, proto)` and SHA-256 hash.
-  - Writes everything into a single unified JSON file: **`output/collected_ovpn.json`** (containing both plain `ovpn_config` and `ovpn_base64`, plus full metadata and crawl telemetry).
-  - Optional `--bundle-text` flag also writes a single delimited plain-text bundle (`output/collected_ovpn.bundle.txt`).
+  - Writes the unified JSON file: **`output/collected_ovpn.json`** (plain `ovpn_config`, Base64, metadata, and crawl telemetry).
+  - Also writes one SHA-256-named `.ovpn` file per deduplicated profile into **`output/ovpn_files/`** by default. Set `output.write_individual_profiles: false` to disable.
+  - Optional `--bundle-text` flag writes a delimited plain-text bundle (`output/collected_ovpn.bundle.txt`).
 
 ## Target Website Compliance & Status
 
@@ -52,6 +53,7 @@ python main.py --bundle-text
 Output is written to:
 - `output/collected_ovpn.json` — single unified file with all deduplicated `.ovpn` profiles + metadata
 - `output/crawl_report.json` — transparent per-source status & telemetry report
+- `output/ovpn_files/*.ovpn` — separate sanitized profile files, named by SHA-256
 
 ## GitHub Actions Automation
 
@@ -100,3 +102,10 @@ python scripts/inspect_ipspeed.py --headless
 
 If the site continues to show a challenge, the script reports
 `challenge_required` and does not save the challenge page as crawl input.
+
+### Live download smoke test
+
+GitHub Actions → **IPSpeed Adapter Tests** → **Run workflow**. Set
+`run_live=true` to test the live listing and at most the first direct configuration
+download. The workflow uploads `ipspeed-live-smoke-report.json` as an artifact.
+A challenge or robots.txt denial is reported as a blocked test, not bypassed.
