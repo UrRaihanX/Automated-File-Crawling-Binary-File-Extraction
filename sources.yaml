@@ -47,15 +47,18 @@ sources:
       permanent key at https://publicvpnlist.com/api/protocols/openvpn/).
 
   - name: ipspeed
-    type: web_ovpn
+    type: ipspeed
     enabled: true
-    urls:
-      - "https://ipspeed.info/freevpn_openvpn.php"
+    listing_url: "https://ipspeed.info/free-openvpn.php"
     local_inbox_dir: "inbox/ipspeed"
+    download_interval_seconds: 11
+    max_downloads: 20
     notes: >
-      Fetches publicly accessible .ovpn links if not gated by Cloudflare challenge.
-      If Cloudflare anti-bot challenge (HTTP 403 / cf-mitigated: challenge) is detected,
-      logs the block cleanly and processes any user-saved snapshots in inbox/ipspeed/.
+      Uses the dedicated IPSpeed adapter to parse same-site /ovpn/*.ovpn links
+      from the public listing. Downloads at most one configuration every 11 seconds,
+      respects robots.txt, and stops on Cloudflare/CAPTCHA/access challenges.
+      Browser-saved .ovpn, .zip, .html, or .har snapshots remain supported via
+      inbox/ipspeed/; no challenge bypass is attempted.
 
   - name: huntvpn
     type: local_snapshot_only
