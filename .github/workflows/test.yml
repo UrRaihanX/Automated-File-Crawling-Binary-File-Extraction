@@ -43,7 +43,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Fetch, parse, download one config, and validate
-        run: python scripts/live_ipspeed_test.py
+        run: python scripts/ipspeed_live_check.py
       - name: Upload live test report
         if: always()
         uses: actions/upload-artifact@v4
