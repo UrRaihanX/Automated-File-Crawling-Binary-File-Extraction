@@ -1,3 +1,4 @@
+# IPSpeed parser and browser diagnostics regression tests.
 from src.ipspeed_adapter import extract_ipspeed_entries
 from src.ipspeed_browser import classify_page
 
